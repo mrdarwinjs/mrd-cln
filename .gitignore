@@ -5,6 +5,7 @@ __pycache__/
 *.so
 .Python
 env/
+.venv/
 build/
 develop-eggs/
 dist/
@@ -43,3 +44,5 @@ nuitka-crash-report
 cleaner_settings.json
 cleaner_pro_config.json
 *.log
+# --- graphify ---
+graphify-out/

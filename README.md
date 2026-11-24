@@ -1,66 +1,51 @@
-Bu proje **GNU General Public License v3.0 (GPL-3.0)** altında lisanslanmıştır.
+# 🚀 mrd cleaner (v0.9.0)
 
-- **Özgürlük:** Bu yazılımı kopyalayabilir, dağıtabilir ve değiştirebilirsiniz.
-- **Açık Kaynak Zorunluluğu:** Bu kodun kullanıldığı veya modifiye edildiği tüm projelerin de GPL-3.0 ile açık kaynak olarak paylaşılması **zorunludur**.
-- **Sorumluluk:** Yazılım "olduğu gibi" sunulur, herhangi bir garanti verilmez.
+Windows 10/11 için temizlik, hızlandırma ve sadeleştirme aracı. **[Win11Debloat](https://github.com/Raphire/Win11Debloat)** tam entegre, sistem dosyalarına dokunmayacak şekilde tasarlandı ve test edildi.
 
-Detaylı bilgi için [LICENSE](LICENSE) dosyasına göz atın.
+## ✨ Özellikler
 
-# 🚀 mrdarwin clean (v0.0.7) - Atlas OS & Pro Edition
+- **🧹 Güvenli temizlik:** Geçici dosyalar, çökme dökümleri, hata raporları, önbellekler. Windows, Program Files ve kişisel dosyalarınız korunur.
+- **⚡ PC hızlandırma önerileri:** Sisteminizi analiz eder (RAM, disk, başlangıç uygulamaları, güç planı, arka plan servisleri) ve tek tıkla uygulanabilir öneriler sunar.
+- **🤖 Otomatik hızlandırma:** Ayarlar'dan açılır. Bilgisayarınızda başka bir optimizasyon programı (CCleaner, Razer Cortex, Advanced SystemCare…) **varsa uyarır ve izin vermez.**
+- **🪶 Win11Debloat:** 98 ayar ve 162 uygulama, Türkçe arayüzle. İsterseniz orijinal Win11Debloat penceresini de açabilirsiniz.
+- **🛡️ Güvenlik:** Her sistem değişikliğinden önce geri yükleme noktası. Oluşturulamazsa işlem yapılmaz. Simülasyon modu ile önce ne olacağını görün.
+- **🔧 Onarım:** SFC, DISM, sistem geri yükleme.
+- **📦 Güncellemeler:** winget ile tüm uygulamaları güncelleyin.
+- **🎨 5 tema:** Seçiminiz kaydedilir.
 
-Windows işletim sistemini temizlemek, hızlandırmak ve optimize etmek için Python ile geliştirilmiş, **Atlas OS** dostu, hafif ve güçlü bir sistem düzenleyicidir. Geleneksel temizleyicilerin aksine, modern paket yöneticileriyle entegre çalışarak sisteminizi sadece temizlemez, aynı zamanda güncel tutar.
+## 🚀 Kurulum
 
----
-
-## 🛠️ Yeni Nesil Özellikler
-
-* **🌓 Hibrit Arayüz:** `--gui` parametresi ile modern "Glassmorphism" esintili bir pencere deneyimi, `--cli` ile hız tutkunları için terminal üzerinden yönetim.
-* **🧹 Akıllı Temizlik:** Atlas OS servis yapısına uygun, sadece güvenli `Temp` ve sistem artıklarını temizleyen özel algoritma.
-* **📦 Uygulama & Sürücü Güncelleyici:** `Winget` entegrasyonu sayesinde tüm üçüncü taraf uygulamaları ve sürücüleri tek tuşla, arka planda güncelleyin.
-* **🎨 Dinamik Tema Motoru:** Uygulamayı kapatmaya gerek kalmadan anlık tema değişimi ve tercih edilen temanın otomatik kaydedilmesi.
-* **⚙️ Nuitka Derleme:** Python kodunu C-Backend ile makine diline derleyerek mermi hızında EXE performansı.
-* **🛡️ Güvenli Mod:** Kritik Windows bileşenlerine ve Update servislerine dokunmadan, sistem stabilitesini bozmadan temizlik yapar.
-
----
-
-## 🚀 Kurulum ve Çalıştırma
-
-### Gereksinimler
-- **Python 3.12+** (Resmi [python.org](https://www.python.org/downloads/) sürümü önerilir).
-- **Yönetici (Administrator) Yetkileri** (Dosya silme ve sistem güncellemeleri için gereklidir).
-- **Winget** (Windows Paket Yöneticisi - Genelde Windows ile yerleşik gelir).
-
-### Hızlı Başlangıç
-
-1.  **Projeyi Klonlayın:**
-    ```bash
-    git clone [https://github.com/mrdarwinjs/mrd-cln.git](https://github.com/mrdarwinjs/mrd-cln.git)
-    cd mrd-cln
-    ```
-
-2.  **Bağımlılıkları Yükleyin:**
-    ```bash
-    pip install -r requirements.txt
-    ```
-
-3.  **Uygulamayı Çalıştırın:**
-    ```bash
-    # Grafik arayüzü (GUI) ile başlatmak için:
-    python main.py --gui
-
-    # Komut satırı (CLI) modunda başlatmak için:
-    python main.py --cli
-    ```
-
----
-
-## 🏗️ Derleme (EXE Yapma)
-
-Kodunuzu performanslı bir EXE dosyasına dönüştürmek ve tüm kütüphaneleri içine gömmek için projedeki `nuitka_derle.bat` dosyasını kullanabilir veya şu komutu manuel çalıştırabilirsiniz:
+Gereksinimler: Python 3.12+ ([python.org](https://www.python.org/downloads/)), yönetici yetkisi (Debloat/Onarım için), winget.
 
 ```bash
-python -m nuitka --onefile --standalone --windows-disable-console --plugin-enable=tk-inter main.py
+git clone https://github.com/mrdarwinjs/mrd-cln.git
+cd mrd-cln
+pip install -r requirements.txt
+python main.py              # arayüz
+python main.py --cli        # komut satırı
+python main.py --dry-run    # simülasyon: hiçbir şey değişmez
+```
 
+veya `Windows\run_mrd_cln.bat`.
 
+## 🧪 Testler
 
+```bash
+python -m pytest -v
+```
 
+Testler gerçek sisteme dokunamaz (süreç başlatma, silme ve kayıt defteri yazma engellenir). **Son test**, testlerden önce ve sonra alınan sistem anlık görüntüsünü karşılaştırır: kritik Windows dosyaları (SHA-256), ~230 kayıt defteri değeri, güç planı, gerçek `%TEMP%` içindeki kanarya dosyası. Ayrıntılar: [doc.md](doc.md).
+
+## 🏗️ EXE derleme
+
+```bash
+python builder.py
+```
+
+Önce tüm testleri çalıştırır; geçmezse derlemez.
+
+## 📜 Lisans
+
+Bu proje **GNU General Public License v3.0** ile lisanslanmıştır, bkz. [LICENSE](LICENSE). Yazılım "olduğu gibi" sunulur, garanti verilmez.
+
+Win11Debloat © Raphire, **MIT Lisansı** ([vendor/Win11Debloat/LICENSE](vendor/Win11Debloat/LICENSE)). Değiştirilmeden `vendor/Win11Debloat` altında bulunur.

@@ -1,27 +1,25 @@
----
+# 📝 mrd cleaner - Yapılacaklar
 
-### 2. TODO.md
-Gelecekte eklemeyi planladığın veya geliştirilmeye açık özellikleri içeren yapılacaklar listesi.
+### ✅ Tamamlandı (v0.9.0)
+- [x] Gerçek temizlik motoru (sahte "sleep" yerine), sistem dosyası koruma katmanı
+- [x] Win11Debloat entegrasyonu (birebir kopya + Türkçe arayüz)
+- [x] PC hızlandırma önerileri ve otomatik hızlandırma (çakışan program denetimiyle)
+- [x] Zamanlanmış görev (Görev Zamanlayıcı, oturum açılışı)
+- [x] Log yönetimi (`%LOCALAPPDATA%\mrd-cln\logs`)
+- [x] Temizlik sonunda silinen toplam boyut raporu
+- [x] winget zaman aşımı mekanizması
+- [x] Onarım sekmesi (SFC / DISM / geri yükleme noktası)
+- [x] Tema seçiminin kaydedilmesi
+- [x] Güvenlik test paketi + son test olarak sistem bütünlük denetimi
 
-```markdown
-# 📝 WinCleaner Pro - Yapılacaklar Listesi (To-Do)
+### 🟡 Sıradakiler
+- [ ] Güç planını önceki haline döndüren "Geri al" düğmesi (`previous_power_scheme` zaten kaydediliyor)
+- [ ] Debloat sekmesinde zaten uygulanmış ayarları işaretleme (`regcheck.is_applied`)
+- [ ] Tarayıcı önbellekleri (tarayıcı kapalıyken)
+- [ ] Başlangıç uygulamalarını uygulama içinden yönetme
+- [ ] Çok dil desteği (Win11Debloat'un 13 dil dosyası hazır)
 
-### 🟢 Düşük Öncelikli (İyileştirmeler)
-- [ ] Uygulama ikonunun daha modern bir tasarımla güncellenmesi.
-- [ ] Başlangıçta sistem doluluk oranını gösteren küçük bir dashboard eklenmesi.
-- [ ] Silinen dosyaların toplam boyutunun temizlik sonunda raporlanması.
-
-### 🟡 Orta Öncelikli (Yeni Özellikler)
-- [ ] **Kayıt Defteri Temizleyici:** Hatalı veya boş kayıt defteri anahtarlarını tarama modülü.
-- [ ] **Oyun Modu (Game Mode):** Gereksiz servisleri tek tuşla askıya alan bir toggle butonu.
-- [ ] **Log Yönetimi:** Yapılan işlemlerin `logs/` klasöründe tarihsel olarak saklanması.
-- [ ] **Dökümantasyon:** GitHub Wiki sayfasının oluşturulması.
-
-### 🔴 Yüksek Öncelikli (Kritik Geliştirmeler)
-- [ ] **Auto-Updater:** Uygulamanın kendi güncellemelerini GitHub üzerinden kontrol etmesi.
-- [ ] **Zamanlanmış Görevler:** Haftalık otomatik temizlik için Windows Task Scheduler entegrasyonu.
-- [ ] **Daha Fazla Dil Desteği:** Çok dilli (i18n) altyapısının kurulması (İngilizce, Almanca, Fransızca).
-- [ ] **Hata Ayıklama:** Bazı winget paketlerinin güncelleme sırasında takılmasına yönelik timeout mekanizması.
-
----
-*Bu liste projenin gelişim sürecine göre güncellenecektir.*
+### 🔴 Yüksek öncelik
+- [ ] Auto-updater (GitHub sürümleri)
+- [ ] Win11Debloat upstream güncellemesini otomatik denetleyen araç
+- [ ] Win11Debloat'un kendi Pester testlerini CI'da çalıştırma
