@@ -13,7 +13,6 @@ from __future__ import annotations
 import queue
 import threading
 import tkinter.font as tkfont
-from tkinter import messagebox
 from typing import Callable, Optional
 
 import customtkinter as ctk
@@ -195,7 +194,7 @@ class App(ctk.CTk):
 
     def run_bg(self, work: Callable[[], None], done: Optional[Callable[[], None]] = None) -> None:
         if self.busy:
-            messagebox.showwarning(APP_NAME, "Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
             return
         self.busy = True
         self._set_status("Çalışıyor…")
@@ -204,7 +203,7 @@ class App(ctk.CTk):
             try:
                 work()
             except Exception as exc:
-                self.ui(messagebox.showerror, APP_NAME, f"Beklenmeyen hata: {exc}")
+                self.ui(self.error, f"Beklenmeyen hata: {exc}")
             finally:
                 def fin():
                     self.busy = False
@@ -222,7 +221,7 @@ class App(ctk.CTk):
     def need_admin(self, what: str) -> bool:
         if system.is_admin():
             return True
-        if messagebox.askyesno(APP_NAME, f"{what} için yönetici yetkisi gerekiyor.\n\n"
+        if self.ask(f"{what} için yönetici yetkisi gerekiyor.\n\n"
                                          "Uygulama yönetici olarak yeniden başlatılsın mı?"):
             if system.relaunch_as_admin():
                 self.destroy()
@@ -409,10 +408,10 @@ class App(ctk.CTk):
     def do_clean(self):
         targets = self._selected_targets()
         if not targets:
-            messagebox.showinfo(APP_NAME, "Temizlenecek bir alan seçin.")
+            self.info("Temizlenecek bir alan seçin.")
             return
         if any(t.id == "recycle_bin" for t in targets) and not self.settings["dry_run"]:
-            if not messagebox.askyesno(APP_NAME, "Geri Dönüşüm Kutusu kalıcı olarak boşaltılacak. Emin misiniz?"):
+            if not self.ask("Geri Dönüşüm Kutusu kalıcı olarak boşaltılacak. Emin misiniz?"):
                 return
 
         def work():
@@ -493,7 +492,7 @@ class App(ctk.CTk):
         found = conflicts.detect()
         warn = ("\n\n⚠ UYARI: " + ", ".join(sorted({c.program for c in found})) +
                 " kurulu/çalışıyor. Aynı ayarları değiştirebilir.") if found else ""
-        return messagebox.askyesno(APP_NAME, f"Şunlar uygulanacak:\n{lines}{rp}{warn}\n\nDevam edilsin mi?")
+        return self.ask(f"Şunlar uygulanacak:\n{lines}{rp}{warn}\n\nDevam edilsin mi?")
 
     def do_apply(self, suggs):
         if not self._confirm_apply(suggs):
@@ -509,7 +508,7 @@ class App(ctk.CTk):
     def do_apply_safe(self):
         safe = [s for s in self.suggestions if s.auto_safe]
         if not safe:
-            messagebox.showinfo(APP_NAME, "Önce «Analiz et»; otomatik uygulanabilir öneri yok.")
+            self.info("Önce «Analiz et»; otomatik uygulanabilir öneri yok.")
             return
         self.do_apply(safe)
 
@@ -686,12 +685,12 @@ class App(ctk.CTk):
     def _db_apply(self):
         feats, apps = self._db_selection()
         if not feats and not apps:
-            messagebox.showinfo(APP_NAME, "Hiçbir değişiklik seçilmedi.")
+            self.info("Hiçbir değişiklik seçilmedi.")
             return
         try:
             self.bridge.validate(feats, apps)
         except ValueError as exc:
-            messagebox.showerror(APP_NAME, str(exc))
+            self.error(str(exc))
             return
         dry = self.settings["dry_run"]
         if not dry and not self.need_admin("Win11Debloat"):
@@ -713,7 +712,7 @@ class App(ctk.CTk):
             warn += "\n\n⚠ Çakışan program: " + ", ".join(sorted({c.program for c in found}))
         rp = "\n\nÖnce geri yükleme noktası oluşturulacak." if self.settings["create_restore_point"] else \
             "\n\n⚠ Geri yükleme noktası KAPALI (Ayarlar)."
-        if not messagebox.askyesno(APP_NAME, f"Win11Debloat şunları uygulayacak:\n{summary}{warn}{rp}\n\nDevam?"):
+        if not self.ask(f"Win11Debloat şunları uygulayacak:\n{summary}{warn}{rp}\n\nDevam?"):
             return
 
         def work():
@@ -731,7 +730,7 @@ class App(ctk.CTk):
             system._popen(self.bridge.gui_command(script), stdin=subprocess.DEVNULL)
             self.db_out("[BİLGİ] Orijinal Win11Debloat arayüzü açılıyor…")
         except Exception as exc:
-            messagebox.showerror(APP_NAME, f"Açılamadı: {exc}")
+            self.error(f"Açılamadı: {exc}")
 
     # ================================================================== ONARIM
     def _page_repair(self, f):
@@ -785,7 +784,7 @@ class App(ctk.CTk):
         if self.settings["dry_run"]:
             self.upd_out("[SİMÜLASYON] winget upgrade --all çalıştırılacaktı.")
             return
-        if messagebox.askyesno(APP_NAME, "Tüm uygulamalar güncellenecek. Açık programlar kapanabilir. Devam?"):
+        if self.ask("Tüm uygulamalar güncellenecek. Açık programlar kapanabilir. Devam?"):
             self.run_bg(lambda: self.upd_out(f"[BİTTİ] Çıkış kodu: {maintenance.upgrade_all(self.upd_out)}"))
 
     # ==================================================================== TEMA
@@ -902,7 +901,7 @@ class App(ctk.CTk):
             self.settings["auto_optimize"] = False
             self.set_list.update_item("auto_optimize", enabled=True, checked=False, sub=self.AUTO_SUB)
             self.set_out("[ENGELLENDİ] " + ", ".join(str(c) for c in found))
-            messagebox.showwarning(APP_NAME, conflicts.blocking_message(found))
+            self.warn(conflicts.blocking_message(found))
             return
         self.settings["auto_optimize"] = True
         self.set_list.update_item("auto_optimize", enabled=True, checked=True, sub=self.AUTO_SUB)
@@ -912,7 +911,7 @@ class App(ctk.CTk):
         if not self.need_admin("Görev Zamanlayıcı"):
             return False
         if value and not self.settings["auto_optimize"]:
-            messagebox.showinfo(APP_NAME, "Önce «Otomatik PC hızlandırma»yı açın.")
+            self.info("Önce «Otomatik PC hızlandırma»yı açın.")
             return False
 
         def work():
@@ -926,18 +925,17 @@ class App(ctk.CTk):
             found = conflicts.detect()
             self.set_out("Çakışan program yok. ✓" if not found else "\n".join(f"  • {c}" for c in found))
             if found:
-                self.ui(messagebox.showwarning, APP_NAME, conflicts.blocking_message(found))
+                self.ui(self.warn, conflicts.blocking_message(found))
         self.run_bg(work)
 
     def _auto_now(self):
         def work():
             res = optimizer.auto_optimize(self.settings, log=self.set_out, force=True)
             if res.conflicts:
-                self.ui(messagebox.showwarning, APP_NAME, conflicts.blocking_message(res.conflicts))
+                self.ui(self.warn, conflicts.blocking_message(res.conflicts))
             else:
                 self.set_out(f"[OTOMATİK] {res.reason} Uygulanan: {', '.join(res.applied) or 'yok'}")
-        if self.settings["dry_run"] or messagebox.askyesno(
-                APP_NAME, "Güvenli iyileştirmeler şimdi otomatik uygulanacak. Devam?"):
+        if self.settings["dry_run"] or self.ask("Güvenli iyileştirmeler şimdi otomatik uygulanacak. Devam?"):
             self.run_bg(work)
 
     def _relaunch(self):
@@ -950,7 +948,7 @@ class App(ctk.CTk):
             if res.conflicts:
                 self.settings["auto_optimize"] = False
                 self.ui(lambda: self.set_list.update_item("auto_optimize", checked=False))
-                self.ui(messagebox.showwarning, APP_NAME, conflicts.blocking_message(res.conflicts) +
+                self.ui(self.warn, conflicts.blocking_message(res.conflicts) +
                         "\n\nOtomatik hızlandırma kapatıldı.")
             elif res.ran:
                 self.set_out(f"[OTOMATİK] Açılışta çalıştı. Uygulanan: {', '.join(res.applied) or 'yok'}")
