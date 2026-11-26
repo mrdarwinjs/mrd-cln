@@ -6,8 +6,10 @@ orijinalleriyle degistirir, hicbir dosyayi silmez.
 from __future__ import annotations
 
 import os
+import re
 import sys
-from typing import Callable
+from dataclasses import dataclass
+from typing import Callable, Optional
 
 from . import system
 
@@ -17,8 +19,6 @@ SFC_CMD = ["sfc", "/scannow"]
 DISM_CHECK_CMD = ["DISM", "/Online", "/Cleanup-Image", "/ScanHealth"]
 DISM_RESTORE_CMD = ["DISM", "/Online", "/Cleanup-Image", "/RestoreHealth"]
 WINGET_LIST_CMD = ["winget", "upgrade", "--accept-source-agreements", "--disable-interactivity"]
-WINGET_UPGRADE_ALL_CMD = ["winget", "upgrade", "--all", "--silent", "--accept-source-agreements",
-                          "--accept-package-agreements", "--disable-interactivity"]
 
 
 def run_repair(cmd: list[str], log: Callable[[str], None]) -> int:
@@ -36,18 +36,113 @@ def winget_available() -> bool:
     return which("winget") is not None
 
 
-def list_updates(log: Callable[[str], None]) -> int:
+# --------------------------------------------------------------------------- #
+# winget ciktisi: tabloyu satirlara cevirme
+# --------------------------------------------------------------------------- #
+@dataclass
+class Upgrade:
+    name: str
+    id: str
+    current: str
+    available: str
+    source: str = ""
+
+    @property
+    def truncated(self) -> bool:
+        """Dar konsolda winget kimligi '…' ile kisaltir; kisaltilmis kimlikle tek tek guncellenemez."""
+        return "…" in self.id or self.id.endswith("...")
+
+
+@dataclass
+class UpdateCheck:
+    updates: list
+    ok: bool
+    message: str = ""
+
+
+# "Guncelleme yok" anlamina gelen winget cikis kodlari
+WINGET_NO_UPDATES = {0x8A150014, 0x8A15002B}   # NO_APPLICATIONS_FOUND, UPDATE_NOT_APPLICABLE
+_SEPARATOR = re.compile(r"^-{10,}\s*$")
+_PROGRESS = re.compile(r"[█▒░■□]|^\s*[-\\|/]\s*$")
+
+
+def _last_segment(line: str) -> str:
+    """Satirin \r ile ustune yazilmis son hali (winget donen cubuk cizer)."""
+    return line.replace("\x00", "").split("\r")[-1].rstrip()
+
+
+def clean_progress(line: str) -> Optional[str]:
+    """winget'in ilerleme cubugu / donen cubuk satirlarini ayiklar; gosterilmeyecekse None."""
+    line = _last_segment(line)
+    if not line.strip() or _PROGRESS.search(line):
+        return None
+    return line
+
+
+def parse_upgrades(text: str) -> list[Upgrade]:
+    """`winget upgrade` tablosunu satirlara cevirir.
+
+    Dil bagimsizdir: basliklar Turkce/Ingilizce olabilir; sutunlar baslik
+    kelimelerinin konumundan bulunur ("-----" ayiricisinin hemen ustu).
+    """
+    lines = [_last_segment(ln) for ln in text.splitlines()]
+    found: list[Upgrade] = []
+    seen: set[str] = set()
+    i = 0
+    while i < len(lines):
+        if i > 0 and _SEPARATOR.match(lines[i]):
+            cols = [m.start() for m in re.finditer(r"\S+", lines[i - 1])]
+            if len(cols) >= 4:
+                j = i + 1
+                while j < len(lines) and lines[j].strip():
+                    row = lines[j]
+                    if len(row) > cols[3]:          # ozet satiri ("3 upgrades available.") kisadir
+                        cells = [row[a:b].strip() for a, b in zip(cols, cols[1:] + [None])]
+                        name, pid, cur, avail = cells[:4]
+                        src = cells[4] if len(cells) > 4 else ""
+                        if pid and " " not in pid and avail and pid not in seen:
+                            found.append(Upgrade(name, pid, cur, avail, src))
+                            seen.add(pid)
+                    j += 1
+                i = j
+                continue
+        i += 1
+    return found
+
+
+def rc_text(rc: int) -> str:
+    return f"0x{rc & 0xFFFFFFFF:08X}" if rc < 0 or rc > 0xFFFF else str(rc)
+
+
+def check_updates() -> UpdateCheck:
+    """Guncellemeleri denetler (salt okunur: hicbir sey kurmaz)."""
     if not winget_available():
-        log("[HATA] winget bulunamadı (Microsoft Store'dan 'Uygulama Yükleyicisi' kurun).")
-        return 1
-    return system.stream(WINGET_LIST_CMD, log, timeout=300)
+        return UpdateCheck([], False, "winget bulunamadı. Microsoft Store'dan «Uygulama Yükleyicisi»ni kurun.")
+    res = system.run(WINGET_LIST_CMD, timeout=300)
+    ups = parse_upgrades(res.stdout)
+    has_table = any(_SEPARATOR.match(_last_segment(ln)) for ln in res.stdout.splitlines())
+    if ups or has_table or res.ok or (res.returncode & 0xFFFFFFFF) in WINGET_NO_UPDATES:
+        return UpdateCheck(ups, True)
+    last = next((c for c in map(clean_progress, reversed(res.stdout.splitlines())) if c), "")
+    return UpdateCheck([], False, f"winget hata verdi ({rc_text(res.returncode)}). {last}".strip())
 
 
-def upgrade_all(log: Callable[[str], None]) -> int:
+def upgrade_cmd(package_id: str) -> list[str]:
+    return ["winget", "upgrade", "--id", package_id, "--exact", "--silent", "--accept-source-agreements",
+            "--accept-package-agreements", "--disable-interactivity"]
+
+
+def upgrade_one(package_id: str, log: Callable[[str], None]) -> int:
+    """Tek paketi gunceller; ilerleme cubugu satirlari log'a yazilmaz."""
     if not winget_available():
         log("[HATA] winget bulunamadı.")
         return 1
-    return system.stream(WINGET_UPGRADE_ALL_CMD, log, timeout=3600)
+
+    def on_line(line: str) -> None:
+        c = clean_progress(line)
+        if c:
+            log("   " + c.strip())
+    return system.stream(upgrade_cmd(package_id), on_line, timeout=1800)
 
 
 # --------------------------------------------------------------------------- #

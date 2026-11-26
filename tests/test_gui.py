@@ -173,3 +173,64 @@ def test_turkish_uppercase():
     from mrdcln.widgets import tr_upper
     assert tr_upper("Otomatik hızlandırma") == "OTOMATİK HIZLANDIRMA"
     assert tr_upper("Güvenlik") == "GÜVENLİK"
+
+
+def _fake_check(*ids):
+    from mrdcln import maintenance
+    ups = [maintenance.Upgrade(f"App {i}", i, "1.0", "2.0", "winget") for i in ids]
+    return maintenance.UpdateCheck(ups, True)
+
+
+def test_updates_page_lists_packages_with_versions(app):
+    app.switch_tab("Güncellemeler")
+    app._upd_render(_fake_check("Git.Git", "Mozilla.Firefox", "Vendor.Long…"))
+    app.update()
+    pkgs = app._upd_packages()
+    assert [p.key for p in pkgs] == ["pkg:Git.Git", "pkg:Mozilla.Firefox", "pkg:Vendor.Long…"]
+    assert pkgs[0].right == "1.0  →  2.0" and pkgs[0].checked
+    assert not pkgs[2].enabled and not pkgs[2].checked          # kisaltilmis kimlik secilemez
+    assert app.upd_count.cget("text") == "3"
+    assert app.upd_btn_update.cget("text") == "Seçilenleri güncelle (2)"
+
+
+def test_updates_toggle_all_and_click(app):
+    app.switch_tab("Güncellemeler")
+    app._upd_render(_fake_check("A.A", "B.B"))
+    app.update()
+    app._upd_toggle_all()
+    assert not any(p.checked for p in app._upd_packages())
+    assert app.upd_btn_update.cget("state") == "disabled"
+    click_item(app.upd_list, "pkg:A.A")
+    assert app.upd_list.get("pkg:A.A").checked
+    assert app.upd_btn_update.cget("text") == "Seçilenleri güncelle (1)"
+
+
+def test_updates_empty_and_error_states(app):
+    from mrdcln import maintenance
+    app.switch_tab("Güncellemeler")
+    app._upd_render(maintenance.UpdateCheck([], True))
+    assert app.upd_title.cget("text") == "Her şey güncel"
+    app._upd_render(maintenance.UpdateCheck([], False, "winget bulunamadı."))
+    assert app.upd_title.cget("text") == "Denetlenemedi"
+    assert app.upd_list.items[0].tone == "warn"
+
+
+def test_updates_dry_run_does_not_run_winget(app, monkeypatch):
+    from mrdcln import maintenance
+    called = []
+    monkeypatch.setattr(maintenance, "upgrade_one", lambda *a: called.append(a) or 0)
+    app.switch_tab("Güncellemeler")
+    app._upd_render(_fake_check("A.A"))
+    app._upd_selected()
+    assert called == [] and "simülasyon" in app.upd_list.get("pkg:A.A").right
+
+
+def test_updates_progress_bar_hidden_when_idle(app):
+    app.switch_tab("Güncellemeler")
+    app._upd_progress(0.5)
+    app.update()
+    assert app.upd_bar.grid_info()
+    app._upd_progress(None)
+    app.update()
+    assert not app.upd_bar.grid_info()
+

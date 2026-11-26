@@ -193,7 +193,7 @@ class CanvasList(ctk.CTkFrame):
                 c.create_text((btn_box[0] + btn_box[2]) // 2, mid, text=it.action, font=f["button"], fill="#ffffff")
                 rx -= tw + 8
             if it.right:
-                rc = p["warn"] if it.tone == "warn" else p["subtext"]
+                rc = {"warn": p["warn"], "good": p["good"]}.get(it.tone, p["subtext"])
                 c.create_text(rx - 4, mid, text=it.right, anchor="e", font=f["small_b"], fill=rc)
             if self._hover is it and it.kind in ("check", "radio", "toggle") and it.enabled:
                 hl = _rounded(c, x - 8, y0 + 2, w - x + 8, y1 - 2, 10, fill=p["hover"], outline="")

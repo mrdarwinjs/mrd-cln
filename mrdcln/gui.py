@@ -353,6 +353,8 @@ class App(ctk.CTk):
                             text_color=p["text"])
             elif role == "entry":
                 w.configure(fg_color=p["card2"], border_color=p["border"], text_color=p["text"])
+            elif role == "progress":
+                w.configure(fg_color=p["card2"], progress_color=p["accent"])
             elif role == "scroll":
                 w.configure(button_color=p["box"], button_hover_color=p["subtext"])
         self.themed = alive
@@ -782,24 +784,195 @@ class App(ctk.CTk):
 
     # =========================================================== GUNCELLEMELER
     def _page_updates(self, f):
-        self.page_header(f, "Yazılım Güncelleme", "winget ile uygulamalarınızı güncel tutun.")
-        bar = ctk.CTkFrame(f, fg_color="transparent")
-        bar.grid(row=1, column=0, sticky="ew", pady=(0, 10))
-        self.button(bar, "Güncellemeleri listele", self._upd_list, width=200).pack(side="left")
-        self.button(bar, "Tümünü güncelle", self._upd_all, kind="secondary", width=170).pack(side="left", padx=10)
-        log, self.upd_log, self.upd_out = self.make_log(f, height=400)
-        log.grid(row=2, column=0, sticky="nsew")
-        f.grid_rowconfigure(2, weight=1)
+        self.page_header(f, "Yazılım Güncelleme", "winget ile kurulu uygulamalarınızı denetleyin ve tek tıkla "
+                                                  "güncelleyin.")
+        # --- ozet karti: buyuk sayac + durum + ilerleme cubugu + dugmeler
+        top = self.card(f)
+        top.grid(row=1, column=0, sticky="ew")
+        top.grid_columnconfigure(1, weight=1)
+        self.upd_count = self.label(top, "–", role="accent", size=34, weight="bold", family=FONT_DISPLAY)
+        self.upd_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
+        self.upd_title = self.label(top, "Henüz denetlenmedi", size=16, weight="bold")
+        self.upd_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
+        self.upd_sub = self.label(top, "«Denetle» ile güncellemesi olan uygulamaları bulun.", role="sub", size=12,
+                                  wraplength=430)
+        self.upd_sub.grid(row=1, column=1, sticky="nw", pady=(0, 14))
+        btns = ctk.CTkFrame(top, fg_color="transparent")
+        btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
+        self.upd_btn_update = self.button(btns, "Seçilenleri güncelle", self._upd_selected, kind="secondary",
+                                          width=190)
+        self.upd_btn_update.pack(side="right", padx=(8, 0))
+        self.upd_btn_update.configure(state="disabled")
+        self.upd_btn_check = self.button(btns, "Denetle", self._upd_check, width=120)
+        self.upd_btn_check.pack(side="right")
+        self.upd_bar = self.reg(ctk.CTkProgressBar(top, height=6, corner_radius=3), "progress")
+        self.upd_bar.set(0)
 
-    def _upd_list(self):
-        self.run_bg(lambda: maintenance.list_updates(self.upd_out))
+        # --- paket listesi
+        self.upd_list = self.make_list(f, on_change=lambda it: self._upd_refresh())
+        self.upd_list.grid(row=2, column=0, sticky="nsew", pady=10)
+        self.upd_list.set_items([Item("hint", "text", "Uygulamalarınızın güncel olup olmadığını görmek için "
+                                                      "«Denetle»ye basın.", tone="muted")])
+        log, self.upd_log, self.upd_out = self.make_log(f, height=110)
+        log.grid(row=3, column=0, sticky="nsew")
+        f.grid_rowconfigure(2, weight=4)
+        f.grid_rowconfigure(3, weight=1)
 
-    def _upd_all(self):
-        if self.settings["dry_run"]:
-            self.upd_out("[SİMÜLASYON] winget upgrade --all çalıştırılacaktı.")
+    # durum yardimcilari
+    def _upd_progress(self, value=None, indeterminate=False):
+        """value=None: cubugu gizle; indeterminate: bekleme animasyonu."""
+        bar = self.upd_bar
+        if value is None and not indeterminate:
+            bar.stop()
+            bar.grid_forget()
             return
-        if self.ask("Tüm uygulamalar güncellenecek. Açık programlar kapanabilir. Devam?"):
-            self.run_bg(lambda: self.upd_out(f"[BİTTİ] Çıkış kodu: {maintenance.upgrade_all(self.upd_out)}"))
+        bar.grid(row=2, column=0, columnspan=3, sticky="ew", padx=20, pady=(0, 14))
+        if indeterminate:
+            bar.configure(mode="indeterminate")
+            bar.start()
+        else:
+            bar.stop()
+            bar.configure(mode="determinate")
+            bar.set(max(0.0, min(1.0, value)))
+
+    def _upd_status(self, count: str, title: str, sub: str, tone: str = "accent"):
+        p = self.pal
+        self.upd_count.configure(text=count, text_color={"good": p["good"], "warn": p["warn"]}.get(tone, p["accent_text"]))
+        self.upd_title.configure(text=title)
+        self.upd_sub.configure(text=sub)
+
+    def _upd_packages(self) -> list:
+        return [it for it in self.upd_list.items if it.key.startswith("pkg:")]
+
+    def _upd_refresh(self):
+        """Secim degisince dugme yazisi ve 'tumunu sec' satiri guncellenir."""
+        pkgs = [it for it in self._upd_packages() if it.enabled]
+        sel = [it for it in pkgs if it.checked]
+        self.upd_btn_update.configure(text=f"Seçilenleri güncelle ({len(sel)})" if sel else "Seçilenleri güncelle",
+                                      state="normal" if sel and not self.busy else "disabled")
+        allrow = self.upd_list.get("all")
+        if allrow:
+            allrow.action = "Hiçbirini seçme" if pkgs and len(sel) == len(pkgs) else "Tümünü seç"
+            allrow.right = f"{len(sel)}/{len(pkgs)} seçili"
+            self.upd_list.render_keep_scroll()
+
+    def _upd_toggle_all(self, _it=None):
+        pkgs = [it for it in self._upd_packages() if it.enabled]
+        target = not all(it.checked for it in pkgs)
+        for it in pkgs:
+            it.checked = target
+        self._upd_refresh()
+
+    def _upd_mark(self, key: str, right: str, tone: str, **changes):
+        it = self.upd_list.get(key)
+        if it:
+            it.right, it.tone = right, tone
+            for k, v in changes.items():
+                setattr(it, k, v)
+            self.upd_list.render_keep_scroll()
+
+    # akislar
+    def _upd_check(self):
+        if self.busy:
+            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            return
+        holder = {}
+
+        def work():
+            self.upd_out("» winget ile güncellemeler denetleniyor…")
+            holder["res"] = maintenance.check_updates()
+
+        self.upd_btn_check.configure(state="disabled")
+        self.upd_btn_update.configure(state="disabled")
+        self._upd_status("…", "Denetleniyor…", "winget kaynakları sorgulanıyor, bu biraz sürebilir.")
+        self._upd_progress(indeterminate=True)
+        self.run_bg(work, done=lambda: self._upd_render(holder.get("res")))
+
+    def _upd_render(self, res):
+        from datetime import datetime
+        self._upd_progress(None)
+        self.upd_btn_check.configure(state="normal")
+        stamp = f"Son denetim {datetime.now():%H:%M}"
+        if res is None or not res.ok:
+            msg = res.message if res else "Denetim tamamlanamadı."
+            self._upd_status("!", "Denetlenemedi", msg, tone="warn")
+            self.upd_list.set_items([Item("err", "text", msg, tone="warn")])
+            self.upd_out("[HATA] " + msg)
+            self._upd_refresh()
+            return
+        ups = res.updates
+        if not ups:
+            self._upd_status("✔", "Her şey güncel", f"{stamp} · güncellemesi olan uygulama yok.", tone="good")
+            self.upd_list.set_items([Item("none", "text", "✔  Tüm uygulamalarınız güncel.", tone="good")])
+            self.upd_out("Güncelleme bulunamadı.")
+            self._upd_refresh()
+            return
+        self._upd_status(str(len(ups)), "güncelleme mevcut",
+                         f"{stamp} · güncellemek istediklerinizi seçin.")
+        items = [Item("all", "action", "Güncelleme bekleyen uygulamalar", sub="Sürüm değişimi sağda gösterilir.",
+                      action="Tümünü seç", callback=self._upd_toggle_all)]
+        for u in ups:
+            sub = f"{u.id}  ·  {u.source or 'winget'}"
+            if u.truncated:
+                sub += "  ·  kimlik kısaltılmış, buradan güncellenemez"
+            items.append(Item(f"pkg:{u.id}", "check", u.name or u.id, sub=sub,
+                              right=f"{u.current or '?'}  →  {u.available}", checked=not u.truncated,
+                              enabled=not u.truncated, tone="muted" if u.truncated else "normal",
+                              data={"pkg": u}))
+        self.upd_list.set_items(items)
+        self.upd_out(f"{len(ups)} güncelleme bulundu.")
+        self._upd_refresh()
+
+    def _upd_selected(self):
+        sel = [it for it in self._upd_packages() if it.enabled and it.checked]
+        if not sel:
+            self.info("Güncellenecek uygulama seçin.")
+            return
+        n = len(sel)
+        if self.settings["dry_run"]:
+            for it in sel:
+                self._upd_mark(it.key, "simülasyon: güncellenecekti", "muted")
+            self.upd_out(f"[SİMÜLASYON] {n} uygulama güncellenecekti: " + ", ".join(it.text for it in sel))
+            return
+        names = "\n".join(f"  • {it.text}  ({it.data['pkg'].current} → {it.data['pkg'].available})"
+                          for it in sel[:12]) + (f"\n  … ve {n - 12} uygulama daha" if n > 12 else "")
+        if not self.ask(f"{n} uygulama güncellenecek:\n{names}\n\nGüncellenen programlar kapanabilir. Devam?"):
+            return
+        if self.busy:
+            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            return
+        result = {"ok": 0}
+
+        def work():
+            for i, it in enumerate(sel, 1):
+                pkg = it.data["pkg"]
+                self.ui(self._upd_mark, it.key, "⟳ güncelleniyor…", "normal")
+                self.ui(self._upd_status, f"{i}/{n}", f"Güncelleniyor: {it.text}", f"{pkg.current} → {pkg.available}")
+                self.ui(self._upd_progress, (i - 1) / n)
+                self.upd_out(f"» {it.text} ({pkg.id})")
+                rc = maintenance.upgrade_one(pkg.id, self.upd_out)
+                if rc == 0:
+                    result["ok"] += 1
+                    self.ui(self._upd_mark, it.key, f"✔ {pkg.available}", "good", checked=False, enabled=False)
+                else:
+                    self.ui(self._upd_mark, it.key, f"✖ başarısız ({maintenance.rc_text(rc)})", "warn")
+                    self.upd_out(f"[HATA] {it.text}: çıkış kodu {maintenance.rc_text(rc)}")
+                self.ui(self._upd_progress, i / n)
+
+        def done():
+            ok = result["ok"]
+            self._upd_progress(None)
+            self.upd_btn_check.configure(state="normal")
+            tone = "good" if ok == n else "warn"
+            self._upd_status(f"{ok}/{n}", "Güncelleme tamamlandı" if ok == n else "Bazı güncellemeler başarısız",
+                             "Başarısız olanlar için ayrıntılar aşağıdaki kayıtta.", tone=tone)
+            self.upd_out(f"[BİTTİ] {ok}/{n} uygulama güncellendi.")
+            self._upd_refresh()
+
+        self.upd_btn_check.configure(state="disabled")
+        self.upd_btn_update.configure(state="disabled")
+        self._upd_progress(0)
+        self.run_bg(work, done=done)
 
     # ==================================================================== TEMA
     def _page_theme(self, f):
