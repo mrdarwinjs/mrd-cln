@@ -2,6 +2,7 @@
 
     python builder.py            # testleri calistirir, gecerse derler
     python builder.py --no-test  # testsiz derle (onerilmez)
+    python builder.py --no-venv  # .venv yerine o anki Python'u kullan
 """
 import os
 import subprocess
@@ -19,6 +20,14 @@ def run(cmd):
     for line in proc.stdout:
         print(line, end="")
     return proc.wait()
+
+
+def _reexec_in_venv():
+    """Proje .venv'i varsa derlemeyi onun Python'uyla yapar (global Python'a paket kurmaz)."""
+    venv_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".venv", "Scripts", "python.exe")
+    if os.path.exists(venv_py) and os.path.normcase(os.path.abspath(sys.executable)) != os.path.normcase(venv_py):
+        print(f"> .venv kullaniliyor: {venv_py}")
+        sys.exit(subprocess.call([venv_py, os.path.abspath(__file__)] + sys.argv[1:]))
 
 
 def build(skip_tests=False):
@@ -43,7 +52,7 @@ def build(skip_tests=False):
 
     print("\n[4/4] Nuitka derlemesi...")
     cmd = [
-        sys.executable, "-m", "nuitka", "--onefile", "--standalone",
+        sys.executable, "-m", "nuitka", "--onefile",
         "--windows-console-mode=disable", "--enable-plugin=tk-inter", "--follow-imports",
         "--windows-uac-admin",
         "--include-package=mrdcln",
@@ -63,4 +72,7 @@ def build(skip_tests=False):
 
 
 if __name__ == "__main__":
+    os.chdir(os.path.dirname(os.path.abspath(__file__)))
+    if "--no-venv" not in sys.argv:
+        _reexec_in_venv()
     sys.exit(build(skip_tests="--no-test" in sys.argv))

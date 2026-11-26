@@ -12,7 +12,13 @@ import sys
 from datetime import datetime
 
 
+def _is_compiled() -> bool:
+    return "__compiled__" in globals() or bool(getattr(sys, "frozen", False))
+
+
 def _ensure_customtkinter() -> None:
+    if _is_compiled():
+        return  # EXE'de paket zaten gomulu; sys.executable pip degil programin kendisidir
     try:
         import customtkinter  # noqa: F401
     except ImportError:
@@ -37,7 +43,21 @@ def run_auto(dry_run: bool) -> int:
     return 0 if (res.ran or not res.conflicts) else 3
 
 
+def _ensure_console() -> None:
+    """Konsolsuz derlenmis EXE'de --cli icin konsol penceresi acar."""
+    if sys.stdin is not None and sys.stdout is not None:
+        return
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    if not k32.AttachConsole(-1):   # cmd'den baslatildiysa ona baglan
+        k32.AllocConsole()          # degilse yeni konsol ac
+    sys.stdin = open("CONIN$", "r", encoding="utf-8", errors="replace")
+    sys.stdout = open("CONOUT$", "w", encoding="utf-8", errors="replace", buffering=1)
+    sys.stderr = sys.stdout
+
+
 def run_cli(dry_run: bool) -> int:
+    _ensure_console()
     from mrdcln import cleaner, conflicts, optimizer, system
     from mrdcln.settings import Settings
 

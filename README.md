@@ -1,4 +1,4 @@
-# 🚀 mrd cleaner (v0.9.0)
+# 🚀 mrd cleaner (v0.9.1)
 
 Windows 10/11 için temizlik, hızlandırma ve sadeleştirme aracı. **[Win11Debloat](https://github.com/Raphire/Win11Debloat)** tam entegre, sistem dosyalarına dokunmayacak şekilde tasarlandı ve test edildi.
 
@@ -15,14 +15,14 @@ Windows 10/11 için temizlik, hızlandırma ve sadeleştirme aracı. **[Win11Deb
 
 ## 🚀 Kurulum
 
-Gereksinimler: Python 3.12+ ([python.org](https://www.python.org/downloads/)), yönetici yetkisi (Debloat/Onarım için), winget.
+Gereksinimler: Python 3.12+ (3.15 ile test edildi) ([python.org](https://www.python.org/downloads/)), yönetici yetkisi (Debloat/Onarım için), winget.
 
 ```bash
 git clone https://github.com/mrdarwinjs/mrd-cln.git
 cd mrd-cln
 pip install -r requirements.txt
 python main.py              # arayüz
-python main.py --cli        # komut satırı
+python main.py --cli        # komut satırı (EXE'de: main.exe --cli kendi konsolunu açar)
 python main.py --dry-run    # simülasyon: hiçbir şey değişmez
 ```
 
@@ -42,7 +42,7 @@ Testler gerçek sisteme dokunamaz (süreç başlatma, silme ve kayıt defteri ya
 python builder.py
 ```
 
-Önce tüm testleri çalıştırır; geçmezse derlemez.
+Önce tüm testleri çalıştırır; geçmezse derlemez. Proje klasöründe `.venv` varsa derleme onunla yapılır (`--no-venv` ile kapatılır).
 
 ## 📜 Lisans
 

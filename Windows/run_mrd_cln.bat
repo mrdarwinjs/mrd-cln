@@ -10,6 +10,12 @@ echo.
 where git >nul 2>nul || (echo [HATA] Git bulunamadi. & pause & exit /b 1)
 
 cd /d "%~dp0"
+rem Bat zaten proje klasorunun icindeyse (..\main.py), yeni klon indirme: yereldekini calistir
+if exist "%~dp0..\main.py" if exist "%~dp0..\mrdcln" (
+    echo [+] Proje klasoru icinden calisiyor, yerel kopya kullaniliyor.
+    cd /d "%~dp0.."
+    goto START
+)
 if exist "mrd-cln\main.py" goto UPDATE
 if exist "mrd-cln" (
     echo [!] Klasor hatali gorunuyor, yeniden indiriliyor...
@@ -25,6 +31,8 @@ git -C "mrd-cln" pull --ff-only
 
 :RUN
 cd /d "%~dp0mrd-cln"
+
+:START
 set "PY=python"
 python --version >nul 2>nul || set "PY=py"
 %PY% --version >nul 2>nul || (echo [HATA] Python bulunamadi. 'Add to PATH' secili mi? & pause & exit /b 1)

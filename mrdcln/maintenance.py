@@ -55,8 +55,8 @@ def upgrade_all(log: Callable[[str], None]) -> int:
 # --------------------------------------------------------------------------- #
 def launch_command() -> list[str]:
     """Programi '--auto' ile baslatacak komut (derlenmis veya Python)."""
-    if "__compiled__" in globals() or getattr(sys, "frozen", False):
-        return [sys.executable, "--auto"]
+    if system.is_compiled():
+        return [system.self_exe(), "--auto"]
     pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
     exe = pyw if os.path.exists(pyw) else sys.executable
     main = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "main.py")

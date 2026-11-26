@@ -44,5 +44,7 @@ nuitka-crash-report
 cleaner_settings.json
 cleaner_pro_config.json
 *.log
+# run_mrd_cln.bat proje icinden calistirilirsa olusan klon
+Windows/mrd-cln/
 # --- graphify ---
 graphify-out/

@@ -1,6 +1,6 @@
 # 📝 mrd cleaner - Yapılacaklar
 
-### ✅ Tamamlandı (v0.9.0)
+### ✅ Tamamlandı (v0.9.1)
 - [x] Gerçek temizlik motoru (sahte "sleep" yerine), sistem dosyası koruma katmanı
 - [x] Win11Debloat entegrasyonu (birebir kopya + Türkçe arayüz)
 - [x] PC hızlandırma önerileri ve otomatik hızlandırma (çakışan program denetimiyle)

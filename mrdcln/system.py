@@ -94,6 +94,22 @@ def stream(cmd: Sequence[str], on_line: Callable[[str], None], timeout: Optional
         return -2
 
 
+def is_compiled() -> bool:
+    """Nuitka/PyInstaller ile derlenmis EXE icinde mi calisiyoruz?"""
+    return "__compiled__" in globals() or bool(getattr(sys, "frozen", False))
+
+
+def self_exe() -> str:
+    """Programin KALICI exe yolu.
+
+    Nuitka --onefile'da sys.executable, %TEMP% altinda acilan ve program
+    kapaninca silinen gecici kopyayi gosterir; asil exe sys.argv[0]'dir.
+    """
+    if is_compiled():
+        return os.path.abspath(sys.argv[0])
+    return sys.executable
+
+
 def is_admin() -> bool:
     if not IS_WINDOWS:
         return False
@@ -107,8 +123,8 @@ def relaunch_as_admin(extra_args: Sequence[str] = ()) -> bool:
     """Uygulamayi UAC ile yonetici olarak yeniden baslatir."""
     if not IS_WINDOWS:
         return False
-    if "__compiled__" in globals() or getattr(sys, "frozen", False):
-        exe, args = sys.executable, list(sys.argv[1:])
+    if is_compiled():
+        exe, args = self_exe(), list(sys.argv[1:])
     else:
         exe, args = sys.executable, [os.path.abspath(sys.argv[0])] + list(sys.argv[1:])
     args += list(extra_args)

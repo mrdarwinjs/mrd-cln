@@ -13,6 +13,7 @@ from __future__ import annotations
 import queue
 import threading
 import tkinter.font as tkfont
+from tkinter import messagebox
 from typing import Callable, Optional
 
 import customtkinter as ctk
@@ -212,6 +213,19 @@ class App(ctk.CTk):
                         done()
                 self.ui(fin)
         threading.Thread(target=runner, daemon=True).start()
+
+    # --- iletisim kutulari (tek noktadan; testlerde gui.messagebox yamalanir) ---
+    def info(self, msg: str) -> None:
+        messagebox.showinfo(APP_NAME, msg, parent=self)
+
+    def warn(self, msg: str) -> None:
+        messagebox.showwarning(APP_NAME, msg, parent=self)
+
+    def error(self, msg: str) -> None:
+        messagebox.showerror(APP_NAME, msg, parent=self)
+
+    def ask(self, msg: str) -> bool:
+        return bool(messagebox.askyesno(APP_NAME, msg, parent=self))
 
     def _set_status(self, text: str) -> None:
         self.status.configure(text=text)
