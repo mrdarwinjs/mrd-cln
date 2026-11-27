@@ -1,9 +1,9 @@
-"""Cakisan optimizasyon programlarini tespit eder.
+"""Detects conflicting optimizer programs.
 
-Ayni anda iki "hizlandirici" calismasi; guc planini, servisleri ve kayit
-defterini birbirinin uzerine yazarak sistemi kararsiz hale getirebilir.
-Bu yuzden boyle bir program KURULU veya CALISIYOR ise otomatik
-hizlandirma acilamaz ve calistirilmaz.
+Two "speed-up" tools running side by side can overwrite each other's power
+plan, service and registry changes and leave the system unstable.
+So if such a program is INSTALLED or RUNNING, automatic speed-up
+cannot be turned on and does not run.
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from . import system
 @dataclass(frozen=True)
 class KnownOptimizer:
     name: str
-    display_patterns: tuple[str, ...]   # Programlar ve Ozellikler'deki ad (regex, buyuk/kucuk harf duyarsiz)
-    processes: tuple[str, ...] = ()     # calisan surec adlari (kucuk harf)
+    display_patterns: tuple[str, ...]   # name in Programs and Features (regex, case-insensitive)
+    processes: tuple[str, ...] = ()     # running process names (lowercase)
 
 
 KNOWN_OPTIMIZERS: tuple[KnownOptimizer, ...] = (
@@ -49,7 +49,7 @@ KNOWN_OPTIMIZERS: tuple[KnownOptimizer, ...] = (
 @dataclass(frozen=True)
 class Conflict:
     program: str
-    how: str      # "kurulu" | "çalışıyor"
+    how: str      # "installed" | "running"
     detail: str
 
     def __str__(self) -> str:
@@ -57,10 +57,10 @@ class Conflict:
 
 
 # --------------------------------------------------------------------------- #
-# Sistem bilgisi toplama
+# Collecting system information
 # --------------------------------------------------------------------------- #
 def installed_programs() -> list[str]:
-    """Programlar ve Ozellikler listesi (HKLM, WOW6432Node, HKCU)."""
+    """Programs and Features list (HKLM, WOW6432Node, HKCU)."""
     if not system.IS_WINDOWS:
         return []
     import winreg
@@ -73,7 +73,7 @@ def installed_programs() -> list[str]:
     ]
     for hive, path in keys:
         try:
-            with winreg.OpenKey(hive, path) as root:  # salt okunur
+            with winreg.OpenKey(hive, path) as root:  # read-only
                 for i in range(winreg.QueryInfoKey(root)[0]):
                     try:
                         with winreg.OpenKey(root, winreg.EnumKey(root, i)) as sub:
@@ -88,7 +88,7 @@ def installed_programs() -> list[str]:
 
 
 def running_processes() -> list[str]:
-    """Calisan surec adlari (kucuk harf)."""
+    """Running process names (lowercase)."""
     if not system.IS_WINDOWS:
         return []
     res = system.run(["tasklist", "/fo", "csv", "/nh"], timeout=30)
@@ -102,7 +102,7 @@ def running_processes() -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# Tespit
+# Detection
 # --------------------------------------------------------------------------- #
 def detect(installed: Optional[Iterable[str]] = None, running: Optional[Iterable[str]] = None,
            known: Iterable[KnownOptimizer] = KNOWN_OPTIMIZERS) -> list[Conflict]:
@@ -114,20 +114,20 @@ def detect(installed: Optional[Iterable[str]] = None, running: Optional[Iterable
         pats = [re.compile(p, re.IGNORECASE) for p in opt.display_patterns]
         for name in installed:
             if any(p.search(name.strip()) for p in pats):
-                found.append(Conflict(opt.name, "kurulu", name))
+                found.append(Conflict(opt.name, "installed", name))
                 break
         for proc in opt.processes:
             if proc in running_set:
-                found.append(Conflict(opt.name, "çalışıyor", proc))
+                found.append(Conflict(opt.name, "running", proc))
                 break
     return found
 
 
 def blocking_message(conflicts: list[Conflict]) -> str:
     lines = "\n".join(f"  • {c}" for c in conflicts)
-    return ("Sisteminizde başka bir optimizasyon programı bulundu:\n\n"
+    return ("Another optimizer program was found on your system:\n\n"
             f"{lines}\n\n"
-            "İki optimizasyon aracı aynı ayarları (güç planı, servisler, kayıt defteri) "
-            "birbirinin üzerine yazarak sistemi kararsız hale getirebilir.\n\n"
-            "Otomatik PC hızlandırma bu nedenle ENGELLENDİ. Kullanmak için önce "
-            "bu programları kapatın veya kaldırın.")
+            "Two optimizers can overwrite each other's settings (power plan, services, registry) "
+            "and leave the system unstable.\n\n"
+            "Automatic PC speed-up is therefore BLOCKED. To use it, first close "
+            "or uninstall these programs.")

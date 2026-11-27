@@ -1,18 +1,18 @@
-"""Sistem dosyasi koruma katmani.
+"""System file protection layer.
 
-Uygulamadaki HER dosya silme islemi bu moduldeki `safe_delete_*`
-fonksiyonlarindan gecer. Kurallar:
+EVERY file deletion in the app goes through the `safe_delete_*`
+functions in this module. Rules:
 
-1. Beyaz liste: Sadece acikca izin verilen temizlik kokleri (TEMP gibi)
-   ICINDEKI ogeler silinebilir. Kokun kendisi asla silinmez.
-2. Kara liste: Windows, System32, WinSxS, Program Files, kullanici
-   belgeleri vb. kritik klasorler, beyaz listede olsa bile asla silinmez.
-3. Kok dogrulama: Bir temizlik koku (ornegin %TEMP% ortam degiskeni
-   bozulup C:\\Windows\\System32'yi gosterirse) kritik bir yere isaret
-   ediyorsa reddedilir.
-4. Link/junction takip edilmez. Gercek yol (realpath) izin verilen kokun
-   disina cikiyorsa silme reddedilir.
-5. Kullanimdaki veya yeni dosyalar (yas sinirindan genc) atlanir.
+1. Allowlist: only items INSIDE explicitly allowed cleanup roots (such as
+   TEMP) can be deleted. The root itself is never deleted.
+2. Blocklist: critical folders such as Windows, System32, WinSxS, Program
+   Files and user documents are never deleted, even if allowlisted.
+3. Root validation: a cleanup root that points somewhere critical (e.g. a
+   corrupted %TEMP% variable pointing to C:\\Windows\\System32) is
+   rejected.
+4. Links/junctions are not followed. If the real path (realpath) leaves
+   the allowed root, the deletion is rejected.
+5. Files in use or newer than the age limit are skipped.
 """
 from __future__ import annotations
 
@@ -26,11 +26,11 @@ FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 
 
 class SafetyError(Exception):
-    """Korunan bir yola dokunma girisimi."""
+    """An attempt to touch a protected path."""
 
 
 # --------------------------------------------------------------------------- #
-# Yol yardimcilari
+# Path helpers
 # --------------------------------------------------------------------------- #
 def norm(path) -> str:
     return os.path.normcase(os.path.normpath(os.path.abspath(str(path))))
@@ -65,7 +65,7 @@ def user_profile() -> Optional[str]:
 
 
 # --------------------------------------------------------------------------- #
-# Korunan klasorler
+# Protected folders
 # --------------------------------------------------------------------------- #
 _WINDOWS_CRITICAL_SUBDIRS = (
     "System32", "SysWOW64", "SysArm32", "WinSxS", "servicing", "Boot", "Fonts",
@@ -83,7 +83,7 @@ _USER_DATA_SUBDIRS = (
 
 
 def hard_protected_dirs() -> list[str]:
-    """Icindeki HICBIR seyin silinemeyecegi klasorler."""
+    """Folders inside which NOTHING may be deleted."""
     sr = system_root()
     drive = system_drive()
     dirs = [os.path.join(sr, d) for d in _WINDOWS_CRITICAL_SUBDIRS]
@@ -102,7 +102,7 @@ def hard_protected_dirs() -> list[str]:
 
 
 def critical_roots() -> list[str]:
-    """Kendisi asla silinemeyecek ve temizlik koku olamayacak yollar."""
+    """Paths that can never be deleted themselves or be used as a cleanup root."""
     roots = [system_drive(), system_root(), os.path.join(system_drive(), "Users")]
     for var in ("USERPROFILE", "ProgramData", "ALLUSERSPROFILE", "LOCALAPPDATA", "APPDATA",
                 "PUBLIC", "HOMEDRIVE"):
@@ -118,7 +118,7 @@ def is_hard_protected(path) -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# Dogrulama
+# Validation
 # --------------------------------------------------------------------------- #
 def _is_reparse(st: os.stat_result) -> bool:
     attrs = getattr(st, "st_file_attributes", 0)
@@ -126,36 +126,36 @@ def _is_reparse(st: os.stat_result) -> bool:
 
 
 def validate_clean_root(root) -> str:
-    """Temizlik kokunun guvenli oldugunu dogrular; normalize gercek yolu dondurur."""
+    """Verifies the cleanup root is safe; returns the normalized real path."""
     if not root:
-        raise SafetyError("Boş temizlik kökü.")
+        raise SafetyError("Empty cleanup root.")
     lexical, resolved = norm(root), real(root)
     if not os.path.isdir(lexical):
-        raise SafetyError(f"Klasör bulunamadı: {root}")
+        raise SafetyError(f"Folder not found: {root}")
     for candidate in (lexical, resolved):
         if os.path.splitdrive(candidate)[1] in ("", os.sep):
-            raise SafetyError(f"Sürücü kökü temizlenemez: {root}")
+            raise SafetyError(f"A drive root cannot be cleaned: {root}")
         if candidate in critical_roots():
-            raise SafetyError(f"Kritik sistem klasörü temizlik kökü olamaz: {root}")
+            raise SafetyError(f"A critical system folder cannot be a cleanup root: {root}")
         if is_hard_protected(candidate):
-            raise SafetyError(f"Korunan sistem klasörü içinde: {root}")
+            raise SafetyError(f"Inside a protected system folder: {root}")
         for crit in critical_roots():
             if is_within(crit, candidate, strict=True):
-                raise SafetyError(f"Kritik bir klasörü kapsıyor ({crit}): {root}")
+                raise SafetyError(f"Contains a critical folder ({crit}): {root}")
     return resolved
 
 
 def check_deletable(path, allowed_roots: Iterable) -> None:
-    """Silme guvenli degilse SafetyError firlatir."""
+    """Raises SafetyError if the deletion is not safe."""
     lexical = norm(path)
     try:
         st = os.lstat(lexical)
     except FileNotFoundError:
-        raise SafetyError(f"Yol yok: {path}")
-    except OSError as exc:  # erisilemeyen yol: guvenli tarafta kal (reddet)
-        raise SafetyError(f"Erişilemeyen yol: {path} ({exc.__class__.__name__})")
+        raise SafetyError(f"Path does not exist: {path}")
+    except OSError as exc:  # inaccessible path: stay on the safe side (reject)
+        raise SafetyError(f"Inaccessible path: {path} ({exc.__class__.__name__})")
     if _is_reparse(st):
-        raise SafetyError(f"Link/junction takip edilmez: {path}")
+        raise SafetyError(f"Links/junctions are not followed: {path}")
     resolved = real(lexical)
 
     inside = False
@@ -166,11 +166,11 @@ def check_deletable(path, allowed_roots: Iterable) -> None:
             inside = True
             break
     if not inside:
-        raise SafetyError(f"İzin verilen temizlik alanının dışında: {path}")
+        raise SafetyError(f"Outside the allowed cleanup area: {path}")
     if is_hard_protected(lexical) or is_hard_protected(resolved):
-        raise SafetyError(f"Korunan sistem yolu: {path}")
+        raise SafetyError(f"Protected system path: {path}")
     if lexical in critical_roots() or resolved in critical_roots():
-        raise SafetyError(f"Kritik klasör: {path}")
+        raise SafetyError(f"Critical folder: {path}")
 
 
 def is_deletable(path, allowed_roots: Iterable) -> tuple[bool, str]:
@@ -182,7 +182,7 @@ def is_deletable(path, allowed_roots: Iterable) -> tuple[bool, str]:
 
 
 # --------------------------------------------------------------------------- #
-# Silme
+# Deletion
 # --------------------------------------------------------------------------- #
 @dataclass
 class DeleteStats:
@@ -213,7 +213,7 @@ def safe_delete_file(path, allowed_roots, *, dry_run: bool = False, min_age_seco
         check_deletable(path, roots)
         st = os.lstat(path)
         if not stat.S_ISREG(st.st_mode):
-            raise SafetyError(f"Normal dosya değil: {path}")
+            raise SafetyError(f"Not a regular file: {path}")
         if not _old_enough(st, min_age_seconds, now):
             stats.skipped += 1
             return stats
@@ -225,14 +225,14 @@ def safe_delete_file(path, allowed_roots, *, dry_run: bool = False, min_age_seco
         stats.skipped += 1
         stats.errors.append(str(exc))
     except OSError:
-        # Kullanimdaki / erisim izni olmayan dosya: sessizce atla.
+        # File in use / no access: skip silently.
         stats.skipped += 1
     return stats
 
 
 def safe_delete_tree(path, allowed_roots, *, dry_run: bool = False, min_age_seconds: float = 0,
                      now: Optional[float] = None) -> DeleteStats:
-    """Bir klasoru icerden disa dogru guvenle siler. Link takip etmez."""
+    """Safely deletes a folder from the inside out. Does not follow links."""
     stats = DeleteStats()
     now = time.time() if now is None else now
     roots = list(allowed_roots)
@@ -243,7 +243,7 @@ def safe_delete_tree(path, allowed_roots, *, dry_run: bool = False, min_age_seco
         return stats
 
     def walk(directory: str) -> bool:
-        """True: klasor bosaltildi (dry_run'da: bosaltilabilir)."""
+        """True: folder was emptied (in dry_run: could be emptied)."""
         empty = True
         try:
             entries = list(os.scandir(directory))
@@ -258,7 +258,7 @@ def safe_delete_tree(path, allowed_roots, *, dry_run: bool = False, min_age_seco
                 empty = False
                 continue
             if _is_reparse(st):
-                stats.skipped += 1  # link/junction: asla takip etme, silme
+                stats.skipped += 1  # link/junction: never follow, never delete
                 empty = False
             elif stat.S_ISDIR(st.st_mode):
                 if walk(entry.path):
@@ -301,7 +301,7 @@ def safe_delete_tree(path, allowed_roots, *, dry_run: bool = False, min_age_seco
 
 def safe_clean_root(root, *, dry_run: bool = False, min_age_seconds: float = 0,
                     pattern: Optional[str] = None) -> DeleteStats:
-    """Bir temizlik kokunun ICERIGINI siler (kokun kendisi kalir)."""
+    """Deletes the CONTENTS of a cleanup root (the root itself stays)."""
     import fnmatch
 
     stats = DeleteStats()
@@ -314,7 +314,7 @@ def safe_clean_root(root, *, dry_run: bool = False, min_age_seconds: float = 0,
     try:
         entries = list(os.scandir(root))
     except OSError as exc:
-        stats.errors.append(f"Okunamadı: {root} ({exc})")
+        stats.errors.append(f"Could not read: {root} ({exc})")
         return stats
     for entry in entries:
         if pattern and not fnmatch.fnmatch(entry.name.lower(), pattern.lower()):
@@ -325,7 +325,7 @@ def safe_clean_root(root, *, dry_run: bool = False, min_age_seconds: float = 0,
 
 
 def measure(root, pattern: Optional[str] = None) -> tuple[int, int]:
-    """(dosya sayisi, toplam bayt) - link takip etmeden."""
+    """(file count, total bytes) - without following links."""
     import fnmatch
 
     count = total = 0

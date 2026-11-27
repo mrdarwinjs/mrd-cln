@@ -1,12 +1,12 @@
-"""mrd cleaner grafik arayuzu (customtkinter + cam efekti).
+"""mrd cleaner graphical interface (customtkinter + glass effect).
 
-Tasarim notlari:
-- Uzun listeler `widgets.CanvasList` ile TEK tuvale cizilir; kaydirirken
-  yazilar kaymaz/ust uste binmez.
-- Sayfalar kaydirma gerektirmeyecek sekilde yerlestirilir; esnek alanlar
-  (liste, log) kalan yuksekligi doldurur.
-- Windows 11'de pencere arka plani DWM acrylic (cam) ile cizilir; tum
-  yazilar opak cam kartlarin ustunde durur, boylece okunur kalir.
+Design notes:
+- Long lists are drawn on a SINGLE canvas by `widgets.CanvasList`, so text
+  doesn't drift or overlap while scrolling.
+- Pages are laid out so they never need to scroll; flexible areas
+  (list, log) fill the remaining height.
+- On Windows 11 the window background is drawn with DWM acrylic (glass); all
+  text sits on opaque cards on top of it, so it stays readable.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from . import APP_NAME, VERSION, cleaner, conflicts, debloat, glass, maintenance
 from .settings import Settings
 from .widgets import CanvasList, Item, _rounded
 
-# ----------------------------------------------------------------- yazi tipi
+# --------------------------------------------------------------------- fonts
 _FONT_CHOICES = {
     "display": ("Segoe UI Variable Display", "Segoe UI"),
     "text": ("Segoe UI Variable Text", "Segoe UI"),
@@ -31,18 +31,18 @@ _FONT_CHOICES = {
 }
 FONT_DISPLAY = FONT_TEXT = FONT_ICON = FONT_MONO = "Segoe UI"
 
-# -------------------------------------------------------------------- temalar
-# glass=True: Windows 11'de cam arka plan kullanilabilir (koyu temalar).
+# -------------------------------------------------------------------- themes
+# glass=True: the glass background can be used on Windows 11 (dark themes).
 THEMES = {
-    "Karanlık": {"bg": "#0b0e14", "side": "#11151d", "card": "#161b24", "card2": "#1e2430", "text": "#e6edf3",
+    "Dark": {"bg": "#0b0e14", "side": "#11151d", "card": "#161b24", "card2": "#1e2430", "text": "#e6edf3",
                  "subtext": "#9aa7b4", "border": "#2b3340", "accent": "#7c5cff", "accent_hover": "#9478ff",
                  "accent_text": "#b9a8ff", "warn": "#f0b429", "good": "#3fb950", "box": "#4a5464",
                  "hover": "#1f2632", "mode": "dark", "glass": True},
-    "Aydınlık": {"bg": "#eef1f6", "side": "#ffffff", "card": "#ffffff", "card2": "#f3f5f9", "text": "#1f2328",
+    "Light": {"bg": "#eef1f6", "side": "#ffffff", "card": "#ffffff", "card2": "#f3f5f9", "text": "#1f2328",
                  "subtext": "#57606a", "border": "#d6dbe3", "accent": "#0969da", "accent_hover": "#218bff",
                  "accent_text": "#0969da", "warn": "#9a6700", "good": "#1a7f37", "box": "#8c959f",
                  "hover": "#eef3fb", "mode": "light", "glass": False},
-    "Mor": {"bg": "#0e0a14", "side": "#160f1f", "card": "#1b1326", "card2": "#251a33", "text": "#efe7fa",
+    "Purple": {"bg": "#0e0a14", "side": "#160f1f", "card": "#1b1326", "card2": "#251a33", "text": "#efe7fa",
             "subtext": "#b3a3c7", "border": "#3a2a50", "accent": "#a855f7", "accent_hover": "#c084fc",
             "accent_text": "#d8b4fe", "warn": "#f5c451", "good": "#4ade80", "box": "#5b4a73",
             "hover": "#24193a", "mode": "dark", "glass": True},
@@ -50,18 +50,18 @@ THEMES = {
               "subtext": "#7fc796", "border": "#1d3a26", "accent": "#00c853", "accent_hover": "#2ee67a",
               "accent_text": "#4dff88", "warn": "#ffd54f", "good": "#4dff88", "box": "#2f5a3d",
               "hover": "#122019", "mode": "dark", "glass": True},
-    "Okyanus": {"bg": "#060b14", "side": "#0b1322", "card": "#0f192b", "card2": "#15223a", "text": "#dbe9ff",
+    "Ocean": {"bg": "#060b14", "side": "#0b1322", "card": "#0f192b", "card2": "#15223a", "text": "#dbe9ff",
                 "subtext": "#8fb0d9", "border": "#1f3557", "accent": "#2f81f7", "accent_hover": "#58a6ff",
                 "accent_text": "#79b8ff", "warn": "#e3b341", "good": "#56d364", "box": "#3b5478",
                 "hover": "#14233b", "mode": "dark", "glass": True},
 }
 
-# (ad, Segoe Fluent Icons glifi)
-TABS = [("Temizlik", ""), ("Hızlandır", ""), ("Debloat", ""), ("Onarım", ""),
-        ("Güncellemeler", ""), ("Tema", ""), ("Ayarlar", "")]
+# (name, Segoe Fluent Icons glyph)
+TABS = [("Cleanup", ""), ("Speed up", ""), ("Debloat", ""), ("Repair", ""),
+        ("Updates", ""), ("Theme", ""), ("Settings", "")]
 TAB_NAMES = [t for t, _ in TABS]
 KEEP = "keep"
-REC_LABEL = {"safe": "güvenli", "optional": "isteğe bağlı", "unsafe": "RİSKLİ"}
+REC_LABEL = {"safe": "safe", "optional": "optional", "unsafe": "RISKY"}
 
 
 def _resolve_fonts() -> None:
@@ -81,11 +81,11 @@ class App(ctk.CTk):
         self.settings = Settings()
         if dry_run:
             self.settings.data["dry_run"] = True
-        self.theme_name = self.settings["theme"] if self.settings["theme"] in THEMES else "Karanlık"
+        self.theme_name = self.settings["theme"] if self.settings["theme"] in THEMES else "Dark"
         self.active_tab = TAB_NAMES[0]
         self.busy = False
         self._pulse_job = None
-        self.is_admin = system.is_admin()      # surec boyunca degismez; her durum guncellemesinde sorgulanmaz
+        self.is_admin = system.is_admin()      # fixed for the process lifetime; not re-queried on every status update
         self.glass_on = False
         self.themed: list[tuple[object, str]] = []
         self.lists: list[CanvasList] = []
@@ -104,10 +104,10 @@ class App(ctk.CTk):
         self.bridge_error = ""
         try:
             self.bridge = debloat.Win11Debloat()
-        except Exception as exc:  # vendor klasoru eksik/bozuk
+        except Exception as exc:  # vendor folder missing/broken
             self.bridge_error = str(exc)
 
-        self.title(f"{APP_NAME} {VERSION}" + ("  [YÖNETİCİ]" if system.is_admin() else ""))
+        self.title(f"{APP_NAME} {VERSION}" + ("  [ADMIN]" if system.is_admin() else ""))
         self.geometry("1180x820")
         self.minsize(1020, 700)
         try:
@@ -115,20 +115,20 @@ class App(ctk.CTk):
                 self.iconbitmap(str(paths.ICON_PATH))
         except Exception:
             pass
-        # gorunum modu ve pencere zemini widget'lar olusturulmadan ONCE: sonradan degisirse her sey yeniden cizilir
+        # appearance mode and window background BEFORE widgets are created: changing them later redraws everything
         ctk.set_appearance_mode(self.pal["mode"])
         self.configure(fg_color=glass.GLASS_BG if self._want_glass() else self.pal["bg"])
         self._build_shell()
         self.apply_theme(self.theme_name, initial=True)
         self.switch_tab(TAB_NAMES[0])
-        # Tab gezinmesi gizli sekme sayfalarini atlar (sayfalar titrememek icin yerlesik kalir)
+        # Tab navigation skips hidden tab pages (pages stay mapped to avoid flicker)
         self.bind_all("<<NextWindow>>", lambda e: self._focus_step(e, True))
         self.bind_all("<<PrevWindow>>", lambda e: self._focus_step(e, False))
         self.after(50, self._drain_ui_queue)
         if self.settings["auto_optimize"]:
             self.after(2000, self._startup_auto)
 
-    # ================================================================ yardimci
+    # ================================================================= helpers
     @property
     def pal(self) -> dict:
         return THEMES[self.theme_name]
@@ -138,7 +138,7 @@ class App(ctk.CTk):
         return widget
 
     def ui(self, fn: Callable, *args) -> None:
-        """Is parcacigindan arayuz guncellemesi (Tkinter thread-safe degil)."""
+        """UI update from a worker thread (Tkinter is not thread-safe)."""
         self._ui_queue.put(lambda: fn(*args))
 
     def _drain_ui_queue(self) -> None:
@@ -156,7 +156,7 @@ class App(ctk.CTk):
         except Exception:
             pass
 
-    # Widget'lar tema renkleriyle OLUSTURULUR (sonradan configure = her biri icin fazladan yeniden cizim).
+    # Widgets are CREATED with theme colors (configuring afterwards = an extra redraw for each one).
     def styled(self, cls, parent, role: str, **kw):
         return self.reg(cls(parent, **{**self._style(role), **kw}), role)
 
@@ -198,7 +198,7 @@ class App(ctk.CTk):
         return c, box, write
 
     def page_header(self, page, title: str, subtitle: str, row: int = 0):
-        """Sayfa basligi: sekmenin simgesi (yuvarlak karo) + baslik + aciklama."""
+        """Page header: the tab icon (rounded tile) + title + description."""
         c = self.card(page)
         c.grid(row=row, column=0, columnspan=2, sticky="ew", pady=(0, 10))
         c.grid_columnconfigure(1, weight=1)
@@ -217,20 +217,20 @@ class App(ctk.CTk):
 
     def run_bg(self, work: Callable[[], None], done: Optional[Callable[[], None]] = None) -> None:
         if self.busy:
-            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Another task is still running, please wait.")
             return
         self.busy = True
-        self._set_status("Çalışıyor…")
+        self._set_status("Working…")
 
         def runner():
             try:
                 work()
             except Exception as exc:
-                self.ui(self.error, f"Beklenmeyen hata: {exc}")
+                self.ui(self.error, f"Unexpected error: {exc}")
             finally:
                 def fin():
                     self.busy = False
-                    self._set_status("Hazır")
+                    self._set_status("Ready")
                     self._db_sync_apply_btn()
                     if done:
                         done()
@@ -238,8 +238,8 @@ class App(ctk.CTk):
         threading.Thread(target=runner, daemon=True).start()
 
     def _db_sync_apply_btn(self) -> None:
-        """Mesgul durumu bitince Debloat 'Uygula' dugmesini secime gore yeniden etkinlestirir
-        (ozet metnine dokunmaz; son Debloat sonucu ekranda kalir)."""
+        """When the busy state ends, re-enables the Debloat 'Apply' button based on the selection
+        (leaves the summary text alone; the last Debloat result stays on screen)."""
         btn = getattr(self, "db_btn_apply", None)
         if btn is None or not self.bridge:
             return
@@ -249,7 +249,7 @@ class App(ctk.CTk):
         except Exception:
             pass
 
-    # --- iletisim kutulari (tek noktadan; testlerde gui.messagebox yamalanir) ---
+    # --- dialog boxes (single entry point; tests patch gui.messagebox) ---
     def info(self, msg: str) -> None:
         messagebox.showinfo(APP_NAME, msg, parent=self)
 
@@ -269,14 +269,14 @@ class App(ctk.CTk):
             self._pulse()
 
     def _paint_footer(self) -> None:
-        """Durum karti renkleri: yesil = hazir, vurgu (yanip soner) = calisiyor."""
+        """Status card colors: green = ready, accent (blinking) = working."""
         p = self.pal
         self.status_dot.configure(text_color=p["accent"] if self.busy else p["good"])
         if self.is_admin:
-            self.badge_admin.configure(text="✔ Yönetici yetkisi", text_color=p["good"])
+            self.badge_admin.configure(text="✔ Administrator", text_color=p["good"])
             self.admin_link.pack_forget()
         else:
-            self.badge_admin.configure(text="Standart yetki ·", text_color=p["subtext"])
+            self.badge_admin.configure(text="Standard user ·", text_color=p["subtext"])
             self.admin_link.pack(side="left", padx=(4, 0))
         if self.settings["dry_run"]:
             self.badge_dry.configure(fg_color=p["warn"], text_color=p["card"])
@@ -294,20 +294,20 @@ class App(ctk.CTk):
         self._pulse_job = self.after(450, self._pulse, not on)
 
     def _relaunch_ask(self) -> None:
-        if self.ask("Uygulama yönetici olarak yeniden başlatılsın mı?\n\n"
-                    "Debloat, onarım ve oturum açılışı görevi yönetici yetkisi gerektirir."):
+        if self.ask("Restart the app as administrator?\n\n"
+                    "Debloat, repair and the sign-in task require administrator rights."):
             self._relaunch()
 
     def need_admin(self, what: str) -> bool:
         if system.is_admin():
             return True
-        if self.ask(f"{what} için yönetici yetkisi gerekiyor.\n\n"
-                                         "Uygulama yönetici olarak yeniden başlatılsın mı?"):
+        if self.ask(f"{what} requires administrator rights.\n\n"
+                                         "Restart the app as administrator?"):
             if system.relaunch_as_admin():
                 self.destroy()
         return False
 
-    # ==================================================================== kabuk
+    # ==================================================================== shell
     def _build_shell(self):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
@@ -337,7 +337,7 @@ class App(ctk.CTk):
                 w.configure(cursor="hand2")
             self.nav[name] = (row, ic, tx)
 
-        # --- durum karti: islem durumu, yetki, simulasyon
+        # --- status card: task status, privileges, dry run
         foot = self.styled(ctk.CTkFrame, side, "panel", corner_radius=12)
         foot.pack(side="bottom", fill="x", padx=12, pady=12)
         self.foot = foot
@@ -345,15 +345,15 @@ class App(ctk.CTk):
         st.pack(fill="x", padx=12, pady=(10, 0))
         self.status_dot = ctk.CTkLabel(st, text="●", font=(FONT_TEXT, 13), width=16, anchor="w")
         self.status_dot.pack(side="left")
-        self.status = self.label(st, "Hazır", size=12, weight="bold")
+        self.status = self.label(st, "Ready", size=12, weight="bold")
         self.status.pack(side="left", padx=(4, 0))
         ad = ctk.CTkFrame(foot, fg_color="transparent")
         ad.pack(fill="x", padx=12, pady=(2, 10))
         self.badge_admin = self.label(ad, "", role="sub", size=11)
         self.badge_admin.pack(side="left")
-        self.admin_link = self.label(ad, "Yükselt ›", role="accent", size=11, weight="bold", cursor="hand2")
+        self.admin_link = self.label(ad, "Elevate ›", role="accent", size=11, weight="bold", cursor="hand2")
         self.admin_link.bind("<Button-1>", lambda e: self._relaunch_ask())
-        self.badge_dry = ctk.CTkLabel(foot, text="SİMÜLASYON MODU", font=(FONT_TEXT, 10, "bold"), corner_radius=6,
+        self.badge_dry = ctk.CTkLabel(foot, text="DRY RUN MODE", font=(FONT_TEXT, 10, "bold"), corner_radius=6,
                                       height=22)
 
         self.content = ctk.CTkFrame(self, fg_color="transparent")
@@ -361,35 +361,35 @@ class App(ctk.CTk):
         self.content.grid_columnconfigure(0, weight=1)
         self.content.grid_rowconfigure(0, weight=1)
 
-        builders = {"Temizlik": self._page_clean, "Hızlandır": self._page_speed, "Debloat": self._page_debloat,
-                    "Onarım": self._page_repair, "Güncellemeler": self._page_updates, "Tema": self._page_theme,
-                    "Ayarlar": self._page_settings}
+        builders = {"Cleanup": self._page_clean, "Speed up": self._page_speed, "Debloat": self._page_debloat,
+                    "Repair": self._page_repair, "Updates": self._page_updates, "Theme": self._page_theme,
+                    "Settings": self._page_settings}
         for name in TAB_NAMES:
             f = ctk.CTkFrame(self.content, fg_color="transparent")
             f.grid_columnconfigure(0, weight=1)
             self.frames[name] = f
             builders[name](f)
-        self._set_status("Hazır")
+        self._set_status("Ready")
 
     def switch_tab(self, name: str):
         self.active_tab = name
         f = self.frames[name]
-        # Sayfa ilk ziyarette yerlesir (acilis hizli) ve bir daha gizlenmez: secilen one getirilir.
-        # Gizle/goster yapilmadigi icin icerik alani hic bos kalmaz (cam acikken yanip sonme olmaz).
+        # A page is mapped on its first visit (fast startup) and never hidden again: the selected one is raised.
+        # Since nothing is hidden/shown, the content area is never empty (no blinking while glass is on).
         if not f.grid_info():
             f.grid(row=0, column=0, sticky="nsew")
         f.tkraise()
-        # Gizli sayfalar hala yerlesik oldugundan klavye odagi onlarda kalmasin (bkz. _focus_step).
+        # Hidden pages are still mapped, so keyboard focus must not stay on them (see _focus_step).
         try:
             cur = self.focus_get()
-        except Exception:  # odak tkinter'in tanimadigi bir widget'ta (or. acik menu)
+        except Exception:  # focus is on a widget tkinter doesn't know (e.g. an open menu)
             cur = None
         if cur is not None and not self._focus_allowed(cur):
             self.focus_set()
         self._paint_nav()
 
     def _focus_allowed(self, w) -> bool:
-        """Etkin olmayan (arkada kalan) sekme sayfalarindaki widget'lar odak alamaz."""
+        """Widgets on inactive (background) tab pages cannot take focus."""
         path = str(w)
         for name, f in self.frames.items():
             if name != self.active_tab and path.startswith(str(f) + "."):
@@ -397,13 +397,13 @@ class App(ctk.CTk):
         return True
 
     def _focus_step(self, event, forward: bool):
-        """Tab / Shift+Tab: Tk'nin varsayilan gezinmesi, gizli sayfalardaki widget'lar atlanarak."""
+        """Tab / Shift+Tab: Tk's default traversal, skipping widgets on hidden pages."""
         start = w = event.widget
         if isinstance(w, str):
             try:
                 w = self.nametowidget(w)
             except Exception:
-                return None  # bilinmeyen widget: Tk'nin kendi davranisina birak
+                return None  # unknown widget: leave it to Tk's own behavior
         for _ in range(1000):
             try:
                 w = w.tk_focusNext() if forward else w.tk_focusPrev()
@@ -429,7 +429,7 @@ class App(ctk.CTk):
             tx.configure(text_color="#ffffff" if on else p["text"], font=(FONT_TEXT, 14, "bold" if on else "normal"))
 
     def _style(self, role: str) -> dict:
-        """Bir rolun tema renkleri. Hem olusturmada (kurucuya) hem tema degisiminde kullanilir."""
+        """Theme colors for a role. Used both at creation (passed to the constructor) and on theme change."""
         p = self.pal
         return {
             "card": dict(fg_color=p["card"], border_color=p["border"]),
@@ -457,7 +457,7 @@ class App(ctk.CTk):
         return bool(p["glass"] and self.settings.get("glass", True) and glass.supported())
 
     def apply_theme(self, name: str, initial: bool = False):
-        """Temayi uygular. initial=True: widget'lar zaten dogru renklerle olusturuldu, yeniden boyama yok."""
+        """Applies the theme. initial=True: widgets were already created with the right colors, no repaint."""
         self.theme_name = name
         p = self.pal
         use_glass = self._want_glass()
@@ -484,7 +484,7 @@ class App(ctk.CTk):
         self.update_idletasks()
         if use_glass:
             self.glass_on = glass.enable(self)
-            if not self.glass_on:  # desteklenmedi: duz arka plana don
+            if not self.glass_on:  # not supported: fall back to a plain background
                 self._paint_bg(p["bg"])
         else:
             if self.glass_on:
@@ -498,41 +498,41 @@ class App(ctk.CTk):
         for f in self.frames.values():
             f.configure(fg_color=bg)
 
-    # ================================================================ TEMIZLIK
+    # ================================================================= CLEANUP
     def _page_clean(self, f):
-        self.page_header(f, "Sistem Temizliği", "Yalnızca güvenli geçici klasörler temizlenir. Windows, Program Files "
-                                                "ve kişisel dosyalarınıza dokunulmaz.")
-        self._clean_sizes: dict[str, int] = {}      # son taramada hedef -> bayt
+        self.page_header(f, "System Cleanup", "Only safe temporary folders are cleaned. Windows, Program Files "
+                                                "and your personal files are never touched.")
+        self._clean_sizes: dict[str, int] = {}      # target -> bytes from the last scan
         self._clean_scanned_at = ""
-        # --- ozet karti: buyuk boyut + durum + ilerleme + dugmeler
+        # --- summary card: big size + status + progress + buttons
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
         self.clean_total = self.label(top, "—", role="accent", size=34, weight="bold", family=FONT_DISPLAY)
         self.clean_total.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
-        self.clean_title = self.label(top, "Henüz taranmadı", size=16, weight="bold")
+        self.clean_title = self.label(top, "Not scanned yet", size=16, weight="bold")
         self.clean_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.clean_sub = self.label(top, "«Tara» ile ne kadar yer açabileceğinizi görün.", role="sub", size=12,
+        self.clean_sub = self.label(top, "Click «Scan» to see how much space you can free up.", role="sub", size=12,
                                     wraplength=420)
         self.clean_sub.grid(row=1, column=1, sticky="nw", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
-        self.clean_btn_clean = self.button(btns, "Temizle", self.do_clean, width=130)
+        self.clean_btn_clean = self.button(btns, "Clean", self.do_clean, width=130)
         self.clean_btn_clean.pack(side="right", padx=(8, 0))
-        self.clean_btn_scan = self.button(btns, "Tara", self.do_scan, kind="secondary", width=100)
+        self.clean_btn_scan = self.button(btns, "Scan", self.do_scan, kind="secondary", width=100)
         self.clean_btn_scan.pack(side="right", padx=(8, 0))
-        self.clean_btn_all = self.button(btns, "Tümünü seç", self._clean_toggle_all, kind="secondary", width=120)
+        self.clean_btn_all = self.button(btns, "Select all", self._clean_toggle_all, kind="secondary", width=120)
         self.clean_btn_all.pack(side="right")
         self.clean_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.clean_bar.set(0)
 
-        # --- hedef listesi
+        # --- target list
         self.clean_list = self.make_list(f, on_change=lambda it: self._save_clean_targets())
         self.clean_list.grid(row=2, column=0, sticky="nsew", pady=10)
         selected = {t.id for t in cleaner.default_targets(self.settings["clean_targets"])}
         self.clean_list.set_items([
-            Item(t.id, "check", t.name, sub=t.description + ("  ·  yönetici gerekir" if t.needs_admin else ""),
-                 right="taranmadı", checked=t.id in selected)
+            Item(t.id, "check", t.name, sub=t.description + ("  ·  requires administrator" if t.needs_admin else ""),
+                 right="not scanned", checked=t.id in selected)
             for t in cleaner.TARGETS])
         log, self.clean_log, self.clean_out = self.make_log(f, height=100)
         log.grid(row=3, column=0, sticky="nsew")
@@ -554,19 +554,19 @@ class App(ctk.CTk):
             b.configure(state=state)
 
     def _clean_refresh(self) -> None:
-        """Secim/tarama degisince ozet karti ve 'tumunu sec' dugmesi guncellenir."""
+        """Updates the summary card and the 'select all' button when the selection/scan changes."""
         items = [i for i in self.clean_list.items if i.kind == "check"]
         sel = [i for i in items if i.checked]
-        self.clean_btn_all.configure(text="Hiçbirini seçme" if items and len(sel) == len(items) else "Tümünü seç")
+        self.clean_btn_all.configure(text="Select none" if items and len(sel) == len(items) else "Select all")
         if not self._clean_sizes:
-            self.clean_sub.configure(text=f"{len(sel)}/{len(items)} alan seçili  ·  «Tara» ile ne kadar yer "
-                                          f"açabileceğinizi görün.")
+            self.clean_sub.configure(text=f"{len(sel)}/{len(items)} areas selected  ·  Click «Scan» to see how much "
+                                          f"space you can free up.")
             return
         total = sum(self._clean_sizes.get(i.key, 0) for i in sel)
         self.clean_total.configure(text=cleaner.human_size(total), text_color=self.pal["accent_text"])
-        self.clean_title.configure(text="temizlenebilir" if total else "Temizlenecek bir şey yok")
-        self.clean_sub.configure(text=f"{len(sel)}/{len(items)} alan seçili  ·  son tarama {self._clean_scanned_at}"
-                                      f"  ·  yeni dosyalar korunur")
+        self.clean_title.configure(text="can be freed" if total else "Nothing to clean")
+        self.clean_sub.configure(text=f"{len(sel)}/{len(items)} areas selected  ·  last scan {self._clean_scanned_at}"
+                                      f"  ·  recent files are kept")
 
     def _clean_toggle_all(self) -> None:
         items = [i for i in self.clean_list.items if i.kind == "check"]
@@ -584,8 +584,8 @@ class App(ctk.CTk):
         return cleaner.default_targets([i.key for i in self.clean_list.checked()])
 
     def _show_sizes(self, results, before: Optional[dict] = None, cleaned: Optional[set] = None):
-        """Tarama sonucunu satirlara yazar. before verilirse (temizlik sonrasi) acilan yer yesil gosterilir;
-        cleaned verilirse yalnizca o hedefler 'temizlendi' olarak isaretlenir."""
+        """Writes scan results into the rows. If before is given (after a cleanup), freed space is shown in green;
+        if cleaned is given, only those targets are marked as 'cleaned'."""
         from datetime import datetime
         self._clean_scanned_at = f"{datetime.now():%H:%M}"
         for r in results:
@@ -596,23 +596,23 @@ class App(ctk.CTk):
             self._clean_sizes[r.target.id] = size
             freed = (before or {}).get(r.target.id, 0) - size
             if before is not None and freed > 0 and (cleaned is None or r.target.id in cleaned):
-                it.right, it.tone = f"✔ {cleaner.human_size(freed)} temizlendi", "good"
+                it.right, it.tone = f"✔ {cleaner.human_size(freed)} cleaned", "good"
             elif not r.available:
-                it.right, it.tone = (r.reason or "yok")[:40], "muted"
+                it.right, it.tone = (r.reason or "n/a")[:40], "muted"
             else:
-                it.right = cleaner.human_size(r.bytes) if r.bytes else "boş"
+                it.right = cleaner.human_size(r.bytes) if r.bytes else "empty"
                 it.tone = "warn" if r.bytes >= 500 * 1024 * 1024 else "normal"
         self.clean_list.render_keep_scroll()
         self._clean_refresh()
 
     def do_scan(self):
         if self.busy:
-            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Another task is still running, please wait.")
             return
         holder = {}
 
         def work():
-            self.clean_out("» Taranıyor…")
+            self.clean_out("» Scanning…")
             holder["res"] = cleaner.scan(list(cleaner.TARGETS))
 
         def done():
@@ -621,32 +621,32 @@ class App(ctk.CTk):
                 self._show_sizes(holder["res"])
                 sel = {i.key for i in self.clean_list.checked()}
                 total = sum(self._clean_sizes.get(k, 0) for k in sel)
-                self.clean_out(f"Seçili alanlarda temizlenebilir: ~{cleaner.human_size(total)}")
+                self.clean_out(f"Can be freed in selected areas: ~{cleaner.human_size(total)}")
             else:
-                self.clean_title.configure(text="Tarama tamamlanamadı")
-                self.clean_sub.configure(text="Bir hata oluştu; ayrıntılar aşağıdaki kayıtta. «Tara» ile yeniden "
-                                              "deneyin.")
+                self.clean_title.configure(text="Scan failed")
+                self.clean_sub.configure(text="Something went wrong; see the log below for details. Click «Scan» to "
+                                              "try again.")
 
-        self.clean_title.configure(text="Taranıyor…")
+        self.clean_title.configure(text="Scanning…")
         self._clean_progress(True)
         self.run_bg(work, done)
 
     def do_clean(self):
         targets = self._selected_targets()
         if not targets:
-            self.info("Temizlenecek bir alan seçin.")
+            self.info("Select an area to clean.")
             return
         if self.busy:
-            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Another task is still running, please wait.")
             return
         if any(t.id == "recycle_bin" for t in targets) and not self.settings["dry_run"]:
-            if not self.ask("Geri Dönüşüm Kutusu kalıcı olarak boşaltılacak. Emin misiniz?"):
+            if not self.ask("The Recycle Bin will be emptied permanently. Are you sure?"):
                 return
         before = dict(self._clean_sizes)
         holder = {}
 
         def work():
-            self.clean_out("» Temizlik başladı…")
+            self.clean_out("» Cleanup started…")
             holder["report"] = cleaner.clean(targets, dry_run=self.settings["dry_run"],
                                              min_age_hours=self.settings["min_file_age_hours"], log=self.clean_out)
             holder["res"] = cleaner.scan(list(cleaner.TARGETS))
@@ -660,10 +660,10 @@ class App(ctk.CTk):
             if rep is not None:
                 self._clean_show_report(rep)
             else:
-                self.clean_title.configure(text="Temizlik tamamlanamadı")
-                self.clean_sub.configure(text="Bir hata oluştu; ayrıntılar aşağıdaki kayıtta.")
+                self.clean_title.configure(text="Cleanup failed")
+                self.clean_sub.configure(text="Something went wrong; see the log below for details.")
 
-        self.clean_title.configure(text="Temizleniyor…")
+        self.clean_title.configure(text="Cleaning…")
         self._clean_progress(True)
         self.run_bg(work, done)
 
@@ -671,44 +671,44 @@ class App(ctk.CTk):
         p = self.pal
         if rep.dry_run:
             self.clean_total.configure(text=cleaner.human_size(rep.bytes), text_color=p["warn"])
-            self.clean_title.configure(text="simülasyon: temizlenecekti")
+            self.clean_title.configure(text="dry run: would be freed")
         else:
             self.clean_total.configure(text=cleaner.human_size(rep.bytes), text_color=p["good"])
-            self.clean_title.configure(text="temizlendi" if rep.bytes else "Temizlenecek bir şey yoktu")
-        extra = f"  ·  {rep.skipped} atlandı (kullanımda/yeni)" if rep.skipped else ""
-        self.clean_sub.configure(text=f"{rep.files} dosya{extra}")
+            self.clean_title.configure(text="freed" if rep.bytes else "There was nothing to clean")
+        extra = f"  ·  {rep.skipped} skipped (in use/recent)" if rep.skipped else ""
+        self.clean_sub.configure(text=f"{rep.files} files{extra}")
 
-    # =============================================================== HIZLANDIR
+    # ================================================================ SPEED UP
     def _page_speed(self, f):
-        self.page_header(f, "PC Hızlandırma", "Sisteminizi salt okunur analiz eder ve size özel öneriler sunar.")
-        # --- ozet karti: sistem puani + durum + ilerleme + dugmeler
+        self.page_header(f, "PC Speed-up", "Analyzes your system read-only and gives you tailored suggestions.")
+        # --- summary card: system score + status + progress + buttons
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
         self.speed_score = self.label(top, "—", role="accent", size=34, weight="bold", family=FONT_DISPLAY)
         self.speed_score.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
-        self.speed_title = self.label(top, "Henüz analiz edilmedi", size=16, weight="bold")
+        self.speed_title = self.label(top, "Not analyzed yet", size=16, weight="bold")
         self.speed_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.speed_summary = self.label(top, "«Analiz et» sisteminizi salt okunur inceler; hiçbir şey değiştirmez.",
+        self.speed_summary = self.label(top, "«Analyze» inspects your system read-only; nothing is changed.",
                                         role="sub", size=12, wraplength=420)
         self.speed_summary.grid(row=1, column=1, sticky="nw", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
-        self.speed_btn_safe = self.button(btns, "Güvenli önerileri uygula", self.do_apply_safe, kind="secondary",
+        self.speed_btn_safe = self.button(btns, "Apply safe suggestions", self.do_apply_safe, kind="secondary",
                                           width=200)
         self.speed_btn_safe.pack(side="right", padx=(8, 0))
-        self.speed_btn_analyze = self.button(btns, "Analiz et", self.do_analyze, width=120)
+        self.speed_btn_analyze = self.button(btns, "Analyze", self.do_analyze, width=120)
         self.speed_btn_analyze.pack(side="right")
         self.speed_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.speed_bar.set(0)
 
-        # --- istatistik kutucuklari (analizden sonra dolar)
+        # --- stat tiles (filled in after analysis)
         tiles = ctk.CTkFrame(f, fg_color="transparent")
         tiles.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         self.speed_tiles: dict[str, tuple] = {}
-        for col, (key, caption) in enumerate((("ram", "RAM kullanımı"), ("disk", "Boş disk"),
-                                              ("junk", "Gereksiz dosya"), ("startup", "Başlangıç uygulaması"),
-                                              ("uptime", "Açık kalma süresi"))):
+        for col, (key, caption) in enumerate((("ram", "RAM usage"), ("disk", "Free disk"),
+                                              ("junk", "Junk files"), ("startup", "Startup apps"),
+                                              ("uptime", "Uptime"))):
             tiles.grid_columnconfigure(col, weight=1, uniform="tile")
             t = self.card(tiles)
             t.grid(row=0, column=col, sticky="ew", padx=(0 if col == 0 else 5, 0 if col == 4 else 5))
@@ -720,9 +720,9 @@ class App(ctk.CTk):
 
         self.sugg_list = self.make_list(f)
         self.sugg_list.grid(row=3, column=0, sticky="nsew", pady=10)
-        self.sugg_list.set_items([Item("hint", "text", "Önerileri görmek için «Analiz et»e basın.", tone="muted")])
+        self.sugg_list.set_items([Item("hint", "text", "Click «Analyze» to see suggestions.", tone="muted")])
         self.suggestions: list[optimizer.Suggestion] = []
-        self._applied_suggs: set[int] = set()       # id(Suggestion): basariyla uygulananlar (tekrar uygulanmaz)
+        self._applied_suggs: set[int] = set()       # id(Suggestion): successfully applied (not applied again)
         log, self.speed_log, self.speed_out = self.make_log(f, height=90)
         log.grid(row=4, column=0, sticky="nsew")
         f.grid_rowconfigure(3, weight=4)
@@ -742,8 +742,8 @@ class App(ctk.CTk):
 
     @staticmethod
     def speed_score_of(suggs) -> int:
-        """Basit sistem puani: 100'den etkiye gore duser (Yuksek 25, Orta 10, Dusuk 4)."""
-        cost = {"Yüksek": 25, "Orta": 10, "Düşük": 4}
+        """Simple system score: drops from 100 by impact (High 25, Medium 10, Low 4)."""
+        cost = {"High": 25, "Medium": 10, "Low": 4}
         return max(0, 100 - sum(cost.get(s.impact, 0) for s in suggs if s.action))
 
     def _speed_tile(self, key: str, value: str, caption: Optional[str] = None, bad: bool = False) -> None:
@@ -756,91 +756,91 @@ class App(ctk.CTk):
         holder = {}
 
         def work():
-            self.speed_out("» Sistem analiz ediliyor (salt okunur)…")
+            self.speed_out("» Analyzing the system (read-only)…")
             snap = optimizer.collect_snapshot(self.settings)
             holder.update(snap=snap, sugg=optimizer.suggest(snap), conf=conflicts.detect())
-            self.speed_out("Analiz tamamlandı.")
+            self.speed_out("Analysis complete.")
 
         def done():
             self._speed_progress(False)
             if "snap" in holder:
                 self._render_suggestions(holder["snap"], holder["sugg"], holder["conf"])
             else:
-                self.speed_title.configure(text="Analiz tamamlanamadı")
-                self.speed_summary.configure(text="Bir hata oluştu; ayrıntılar aşağıdaki kayıtta. «Analiz et» ile "
-                                                  "yeniden deneyin.")
+                self.speed_title.configure(text="Analysis failed")
+                self.speed_summary.configure(text="Something went wrong; see the log below for details. Click «Analyze» to "
+                                                  "try again.")
 
         if self.busy:
-            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Another task is still running, please wait.")
             return
-        self.speed_title.configure(text="Analiz ediliyor…")
-        self.speed_summary.configure(text="RAM, disk, başlangıç uygulamaları ve güç planı inceleniyor.")
+        self.speed_title.configure(text="Analyzing…")
+        self.speed_summary.configure(text="Checking RAM, disk, startup apps and power plan.")
         self._speed_progress(True)
         self.run_bg(work, done)
 
     def _render_suggestions(self, snap, suggs, found):
         from datetime import datetime
         self.suggestions = suggs
-        self._applied_suggs: set[int] = set()      # yeni analiz: uygulanmis takibi sifirlanir
+        self._applied_suggs: set[int] = set()      # new analysis: reset applied tracking
         p = self.pal
-        plan = optimizer.POWER_NAMES.get(snap.power_scheme or "", "özel")
+        plan = optimizer.POWER_NAMES.get(snap.power_scheme or "", "custom")
 
-        # puan ve ozet
+        # score and summary
         score = self.speed_score_of(suggs)
         tone = p["good"] if score >= 80 else (p["warn"] if score < 50 else p["accent_text"])
         self.speed_score.configure(text=str(score), text_color=tone)
-        self.speed_title.configure(text="Sistem iyi durumda" if score >= 80 else
-                                   ("İyileştirme önerilir" if score >= 50 else "Bakım gerekiyor"))
-        counts = {lvl: sum(1 for s in suggs if s.impact == lvl) for lvl in ("Yüksek", "Orta", "Düşük")}
+        self.speed_title.configure(text="System is in good shape" if score >= 80 else
+                                   ("Improvements recommended" if score >= 50 else "Maintenance needed"))
+        counts = {lvl: sum(1 for s in suggs if s.impact == lvl) for lvl in ("High", "Medium", "Low")}
         parts = [f"{n} {lvl.lower()}" for lvl, n in counts.items() if n]
         safe_n = sum(1 for s in suggs if s.auto_safe)
         self.speed_summary.configure(
-            text=f"100 üzerinden  ·  {', '.join(parts) + ' etkili öneri' if parts else 'öneri yok'}"
-                 f"{f'  ·  {safe_n} otomatik' if safe_n else ''}  ·  güç: {plan}  ·  {datetime.now():%H:%M}")
+            text=f"out of 100  ·  {', '.join(parts) + ' impact suggestions' if parts else 'no suggestions'}"
+                 f"{f'  ·  {safe_n} automatic' if safe_n else ''}  ·  power: {plan}  ·  {datetime.now():%H:%M}")
 
-        # istatistik kutucuklari
+        # stat tiles
         gb = 1024 ** 3
         self._speed_tile("ram", f"%{snap.ram_used_pct:.0f}",
-                         f"RAM kullanımı · {snap.ram_total / gb:.0f} GB" if snap.ram_total else None,
+                         f"RAM usage · {snap.ram_total / gb:.0f} GB" if snap.ram_total else None,
                          bad=snap.ram_used_pct >= 85)
         self._speed_tile("disk", f"%{snap.disk_free_pct:.0f}" if snap.disk_total else "—",
-                         f"Boş disk · {snap.disk_free / gb:.0f} GB" if snap.disk_total else None,
+                         f"Free disk · {snap.disk_free / gb:.0f} GB" if snap.disk_total else None,
                          bad=bool(snap.disk_total) and snap.disk_free_pct < 15)
         self._speed_tile("junk", cleaner.human_size(snap.junk_bytes), bad=snap.junk_bytes >= gb)
         self._speed_tile("startup", str(snap.startup_count), bad=snap.startup_count > 10)
-        self._speed_tile("uptime", f"{snap.uptime_hours:.0f} sa" if snap.uptime_hours < 48
-                         else f"{snap.uptime_hours / 24:.0f} gün", bad=snap.uptime_hours >= 72)
+        self._speed_tile("uptime", f"{snap.uptime_hours:.0f} h" if snap.uptime_hours < 48
+                         else f"{snap.uptime_hours / 24:.0f} days", bad=snap.uptime_hours >= 72)
 
-        # oneriler: etkiye gore gruplanir
+        # suggestions: grouped by impact
         items: list[Item] = []
         if found:
-            items.append(Item("conf", "text", "⚠ Çakışan optimizasyon programı: " +
+            items.append(Item("conf", "text", "⚠ Conflicting optimization program: " +
                               ", ".join(sorted({x.program for x in found})) +
-                              ". Önerileri tek tek uygulayabilirsiniz; otomatik hızlandırma engellenir.", tone="warn"))
+                              ". You can still apply suggestions one by one; automatic speed-up is blocked.", tone="warn"))
         if not suggs:
-            items.append(Item("ok", "text", "✓ Sisteminiz iyi durumda, önerilecek bir şey bulunamadı.", tone="good"))
-        heads = {"Yüksek": ("Yüksek etki", "En çok fark yaratacak iyileştirmeler."),
-                 "Orta": ("Orta etki", ""), "Düşük": ("Düşük etki", "")}
-        for lvl in ("Yüksek", "Orta", "Düşük"):
+            items.append(Item("ok", "text", "✓ Your system is in good shape, nothing to suggest.", tone="good"))
+        heads = {"High": ("High impact", "The improvements that will make the biggest difference."),
+                 "Medium": ("Medium impact", ""), "Low": ("Low impact", "")}
+        for lvl in ("High", "Medium", "Low"):
             group = [(i, s) for i, s in enumerate(suggs) if s.impact == lvl]
             if not group:
                 continue
             title, sub = heads[lvl]
             items.append(Item(f"hdr_{lvl}", "header", f"{title}  ·  {len(group)}", sub=sub))
             for i, s in group:
-                tag = "  ·  otomatik uygulanabilir" if s.auto_safe else ""
-                label = "Aç" if (s.action or "").startswith("open") else "Uygula"
+                tag = "  ·  can be applied automatically" if s.auto_safe else ""
+                label = "Open" if (s.action or "").startswith("open") else "Apply"
                 items.append(Item(f"s{i}", "action", s.title, sub=s.detail + tag,
-                                  right="güvenli" if s.auto_safe else "",
-                                  tone="warn" if s.impact == "Yüksek" else "normal",
+                                  right="safe" if s.auto_safe else "",
+                                  tone="warn" if s.impact == "High" else "normal",
                                   action=label if s.action else "",
                                   callback=(lambda it, x=s: self.do_apply([x])) if s.action else None,
                                   data={"sugg": s}))
-        # bilinmeyen etki seviyeleri de kaybolmasin
+        # don't drop unknown impact levels either
         for i, s in enumerate(suggs):
             if s.impact not in heads:
-                items.append(Item(f"s{i}", "action", s.title, sub=s.detail, right=f"{s.impact} etki",
-                                  action="Uygula" if s.action else "", data={"sugg": s},
+                items.append(Item(f"s{i}", "action", s.title, sub=s.detail, right=f"{s.impact} impact",
+                                  action="Apply" if s.action else "", data={"sugg": s},
                                   callback=(lambda it, x=s: self.do_apply([x])) if s.action else None))
         self.sugg_list.set_items(items)
 
@@ -849,22 +849,22 @@ class App(ctk.CTk):
         if not changing or self.settings["dry_run"]:
             return True
         needs_admin = any(s.action in ("debloat", "power_balanced", "power_high") for s in changing)
-        if needs_admin and not self.need_admin("Bu iyileştirme"):
+        if needs_admin and not self.need_admin("This improvement"):
             return False
         lines = "\n".join(f"  • {s.title}" for s in changing)
-        rp = "\n\nÖnce sistem geri yükleme noktası oluşturulacak." if (
+        rp = "\n\nA system restore point will be created first." if (
             self.settings["create_restore_point"] and any(s.action == "debloat" for s in changing)) else ""
         found = conflicts.detect()
-        warn = ("\n\n⚠ UYARI: " + ", ".join(sorted({c.program for c in found})) +
-                " kurulu/çalışıyor. Aynı ayarları değiştirebilir.") if found else ""
-        return self.ask(f"Şunlar uygulanacak:\n{lines}{rp}{warn}\n\nDevam edilsin mi?")
+        warn = ("\n\n⚠ WARNING: " + ", ".join(sorted({c.program for c in found})) +
+                " is installed/running and may change the same settings.") if found else ""
+        return self.ask(f"The following will be applied:\n{lines}{rp}{warn}\n\nContinue?")
 
     def do_apply(self, suggs):
         if not self._confirm_apply(suggs):
             return
 
         if self.busy:
-            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Another task is still running, please wait.")
             return
         results: dict[int, bool] = {}
 
@@ -873,7 +873,7 @@ class App(ctk.CTk):
                 self.speed_out(f"» {s.title}")
                 results[id(s)] = bool(optimizer.apply_suggestion(s, settings=self.settings, log=self.speed_out,
                                                                  bridge=self.bridge))
-            self.speed_out("[BİTTİ]")
+            self.speed_out("[DONE]")
 
         def done():
             self._speed_progress(False)
@@ -883,39 +883,39 @@ class App(ctk.CTk):
         self.run_bg(work, done)
 
     def _speed_mark_applied(self, results: dict) -> None:
-        """Uygulanan onerilerin satirlari: yesil ✔ (simulasyonda 'simülasyon'), basarisiz: uyari."""
+        """Rows of applied suggestions: green ✔ ('dry run' in dry-run mode), failed: warning."""
         dry = self.settings["dry_run"]
         for it in self.sugg_list.items:
             s = it.data.get("sugg") if it.data else None
             if s is None or id(s) not in results or (s.action or "").startswith("open"):
                 continue
             if results[id(s)]:
-                it.right, it.tone = ("simülasyon" if dry else "✔ uygulandı"), ("muted" if dry else "good")
+                it.right, it.tone = ("dry run" if dry else "✔ applied"), ("muted" if dry else "good")
                 if not dry:
                     it.action, it.callback = "", None
                     self._applied_suggs.add(id(s))
             else:
-                it.right, it.tone = "✖ uygulanamadı", "warn"
+                it.right, it.tone = "✖ failed", "warn"
         self.sugg_list.render_keep_scroll()
 
     def do_apply_safe(self):
         safe = [s for s in self.suggestions if s.auto_safe and id(s) not in self._applied_suggs]
         if not safe and any(s.auto_safe for s in self.suggestions):
-            self.info("Otomatik uygulanabilir önerilerin hepsi zaten uygulandı.")
+            self.info("All automatically applicable suggestions have already been applied.")
             return
         if not safe:
-            self.info("Önce «Analiz et»; otomatik uygulanabilir öneri yok.")
+            self.info("Run «Analyze» first; there are no automatically applicable suggestions.")
             return
         self.do_apply(safe)
 
     # ================================================================= DEBLOAT
     def _page_debloat(self, f):
-        self.page_header(f, "Win11Debloat", "Gereksiz uygulamaları kaldırın, telemetriyi kapatın, Windows'u "
-                                            "sadeleştirin. Önce geri yükleme noktası oluşturulur.")
+        self.page_header(f, "Win11Debloat", "Remove unneeded apps, turn off telemetry and declutter "
+                                            "Windows. A restore point is created first.")
         if not self.bridge:
             c = self.card(f)
             c.grid(row=1, column=0, sticky="ew")
-            self.label(c, f"Win11Debloat yüklenemedi: {self.bridge_error}", role="warn").pack(padx=18, pady=18)
+            self.label(c, f"Couldn't load Win11Debloat: {self.bridge_error}", role="warn").pack(padx=18, pady=18)
             return
         f.grid_columnconfigure(0, weight=0)
         f.grid_columnconfigure(1, weight=1)
@@ -923,30 +923,30 @@ class App(ctk.CTk):
         cats = [(cid, lbl) for cid, lbl in self.bridge.categories if self.bridge.features_in(cid, build)
                 or any(g.category_id == cid for g in self.bridge.groups.values())]
 
-        # --- ozet karti: secili degisiklik sayisi + on ayarlar (bolumlu) + belirgin Uygula
+        # --- summary card: number of selected changes + presets (segmented) + prominent Apply
         top = self.card(f)
         top.grid(row=1, column=0, columnspan=2, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
         self.db_count = self.label(top, "0", role="accent", size=34, weight="bold", family=FONT_DISPLAY)
         self.db_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
-        self.db_title = self.label(top, "Henüz seçim yok", size=16, weight="bold")
+        self.db_title = self.label(top, "Nothing selected yet", size=16, weight="bold")
         self.db_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.db_sub = self.label(top, "Bir ön ayar seçin veya listeden tek tek işaretleyin.", role="sub", size=12,
+        self.db_sub = self.label(top, "Pick a preset or check items one by one in the list.", role="sub", size=12,
                                  wraplength=380)
         self.db_sub.grid(row=1, column=1, sticky="nw", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
         seg = self.styled(ctk.CTkFrame, btns, "panel", corner_radius=12)
         seg.pack(side="left", padx=(0, 10))
-        for text, cmd in (("Önerilen", self._db_select_defaults), ("Performans", self._db_select_perf),
-                          ("Temizle", self._db_clear)):
+        for text, cmd in (("Recommended", self._db_select_defaults), ("Performance", self._db_select_perf),
+                          ("Clear", self._db_clear)):
             self.button(seg, text, cmd, kind="secondary", width=96, height=32).pack(side="left", padx=3, pady=3)
-        self.db_btn_apply = self.button(btns, "Uygula", self._db_apply, width=130, height=40)
+        self.db_btn_apply = self.button(btns, "Apply", self._db_apply, width=130, height=40)
         self.db_btn_apply.pack(side="left")
         self.db_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.db_bar.set(0)
 
-        # --- kategori gezintisi: tek tuval (14 ayri dugmeden cok daha hizli), sagda secili sayisi
+        # --- category navigation: one canvas (much faster than 14 separate buttons), selected count on the right
         nav = ctk.CTkFrame(f, fg_color="transparent", width=236)
         nav.grid(row=2, column=0, rowspan=2, sticky="nsw", padx=(0, 10), pady=(10, 0))
         nav.grid_propagate(False)
@@ -954,11 +954,11 @@ class App(ctk.CTk):
         nav.grid_columnconfigure(0, weight=1)
         self.db_nav = self.make_list(nav, on_change=self._db_nav_changed)
         self.db_nav.grid(row=0, column=0, sticky="nsew")
-        self.db_nav.set_items([Item("nav_hdr", "header", "Kategoriler")] +
+        self.db_nav.set_items([Item("nav_hdr", "header", "Categories")] +
                               [Item(f"nav:{cid}", "radio", lbl, group="nav", checked=i == 0)
                                for i, (cid, lbl) in enumerate(cats)] +
-                              [Item("nav:__apps__", "radio", "Uygulamalar", group="nav")])
-        self.button(nav, "Orijinal Win11Debloat ›", self._db_original_gui, kind="secondary", height=34).grid(
+                              [Item("nav:__apps__", "radio", "Apps", group="nav")])
+        self.button(nav, "Original Win11Debloat ›", self._db_original_gui, kind="secondary", height=34).grid(
             row=1, column=0, sticky="ew", pady=(8, 0))
 
         self.db_stack = ctk.CTkFrame(f, fg_color="transparent")
@@ -966,7 +966,7 @@ class App(ctk.CTk):
         self.db_stack.grid_columnconfigure(0, weight=1)
         self.db_stack.grid_rowconfigure(0, weight=1)
 
-        # --- ozellik listesi (tek tuval)
+        # --- feature list (single canvas)
         self.db_list = self.make_list(self.db_stack, on_change=self._db_refresh)
         items: list[Item] = []
         for cid, lbl in cats:
@@ -977,14 +977,14 @@ class App(ctk.CTk):
                 if not opts:
                     continue
                 items.append(Item(f"grp:{g.id}", "text", g.label, tone="muted"))
-                items.append(Item(f"{g.id}:{KEEP}", "radio", "Değiştirme", group=g.id, checked=True,
+                items.append(Item(f"{g.id}:{KEEP}", "radio", "Don't change", group=g.id, checked=True,
                                   data={"feature": None, "cat": cid}))
                 for fid, l in opts:
                     items.append(Item(f"{g.id}:{fid}", "radio", l, group=g.id, data={"feature": fid, "cat": cid}))
             for feat in self.bridge.features_in(cid, build):
                 if feat.group_id:
                     continue
-                tags = (["RİSKLİ"] if feat.risky else []) + (["yeniden başlatma"] if feat.requires_reboot else [])
+                tags = (["RISKY"] if feat.risky else []) + (["restart"] if feat.requires_reboot else [])
                 items.append(Item(feat.id, "check", feat.label,
                                   sub=("⚠ " + debloat.RISKY_FEATURES[feat.id]) if feat.risky else "",
                                   right="  ·  ".join(tags),
@@ -992,17 +992,17 @@ class App(ctk.CTk):
         self.db_list.set_items(items)
         self.db_list.grid(row=0, column=0, sticky="nsew")
 
-        # --- uygulama paneli
+        # --- apps panel
         self.db_apps_panel = ctk.CTkFrame(self.db_stack, fg_color="transparent")
         self.db_apps_panel.grid_columnconfigure(0, weight=1)
         self.db_apps_panel.grid_rowconfigure(1, weight=1)
         sb = ctk.CTkFrame(self.db_apps_panel, fg_color="transparent")
         sb.grid(row=0, column=0, sticky="ew", pady=(0, 8))
-        self.db_search = self.styled(ctk.CTkEntry, sb, "entry", placeholder_text="Uygulama ara…", height=36,
+        self.db_search = self.styled(ctk.CTkEntry, sb, "entry", placeholder_text="Search apps…", height=36,
                                      corner_radius=10, font=(FONT_TEXT, 13))
         self.db_search.pack(side="left", fill="x", expand=True)
         self.db_search.bind("<KeyRelease>", lambda e: self._db_filter_apps())
-        self.button(sb, "Önerilen uygulamalar", self._db_select_default_apps, kind="secondary", width=180).pack(
+        self.button(sb, "Recommended apps", self._db_select_default_apps, kind="secondary", width=180).pack(
             side="left", padx=(8, 0))
         self.db_app_state: dict[str, bool] = {"pkg:RemoveGamingApps": False, "pkg:RemoveHPApps": False}
         self.db_apps_list = self.make_list(self.db_apps_panel, on_change=self._db_app_changed)
@@ -1016,9 +1016,9 @@ class App(ctk.CTk):
         self._db_view = "features"
         self._db_refresh()
 
-    # ozet karti ve kategori sayaclari
+    # summary card and category counters
     def _db_refresh(self, _it=None):
-        """Secim degisince: buyuk sayac, ozet satiri, Uygula dugmesi ve kategori basina secili sayisi."""
+        """On selection change: big counter, summary line, Apply button and selected count per category."""
         feats, apps = self._db_selection()
         b, p = self.bridge, self.pal
         n = len(feats) + len(apps)
@@ -1026,16 +1026,16 @@ class App(ctk.CTk):
         reboot = any(b.features[x].requires_reboot for x in feats if x in b.features)
         self.db_count.configure(text=str(n), text_color=p["accent_text"] if n else p["subtext"])
         if n:
-            self.db_title.configure(text="değişiklik seçildi")
-            parts = [f"{len(feats)} ayar"] + ([f"{len(apps)} uygulama kaldırılacak"] if apps else [])
+            self.db_title.configure(text="changes selected")
+            parts = [f"{len(feats)} settings"] + ([f"{len(apps)} apps to remove"] if apps else [])
             if reboot:
-                parts.append("yeniden başlatma gerekir")
+                parts.append("restart required")
             if risky:
-                parts.append(f"⚠ {risky} riskli ayar")
+                parts.append(f"⚠ {risky} risky settings")
             self.db_sub.configure(text="  ·  ".join(parts), text_color=p["warn"] if risky else p["subtext"])
         else:
-            self.db_title.configure(text="Henüz seçim yok")
-            self.db_sub.configure(text="Bir ön ayar seçin veya listeden tek tek işaretleyin.", text_color=p["subtext"])
+            self.db_title.configure(text="Nothing selected yet")
+            self.db_sub.configure(text="Pick a preset or check items one by one in the list.", text_color=p["subtext"])
         self.db_btn_apply.configure(state="normal" if n and not self.busy else "disabled")
         per: dict[str, int] = {}
         for it in self.db_list.items:
@@ -1080,13 +1080,13 @@ class App(ctk.CTk):
 
     def _db_app_items(self) -> list[Item]:
         q = self.db_search.get().strip().lower()
-        items = [Item("hdr_pkg", "header", "Uygulama paketleri"),
-                 Item("pkg:RemoveGamingApps", "check", "Xbox uygulamaları ve Oyun Çubuğu",
+        items = [Item("hdr_pkg", "header", "App bundles"),
+                 Item("pkg:RemoveGamingApps", "check", "Xbox apps and Game Bar",
                       checked=self.db_app_state["pkg:RemoveGamingApps"]),
-                 Item("pkg:RemoveHPApps", "check", "HP üretici uygulamaları",
+                 Item("pkg:RemoveHPApps", "check", "HP manufacturer apps",
                       checked=self.db_app_state["pkg:RemoveHPApps"]),
-                 Item("hdr_apps", "header", "Tek tek uygulamalar",
-                      sub="RİSKLİ işaretliler sistem bileşenidir; kaldırmadan önce iki kez düşünün.")]
+                 Item("hdr_apps", "header", "Individual apps",
+                      sub="Items marked RISKY are system components; think twice before removing them.")]
         order = {"safe": 0, "optional": 1, "unsafe": 2}
         for a in sorted(self.bridge.apps.values(), key=lambda x: (order.get(x.recommendation, 3), x.name.lower())):
             if q and q not in a.name.lower() and q not in a.id.lower() and q not in a.description.lower():
@@ -1149,11 +1149,11 @@ class App(ctk.CTk):
 
     def _db_apply(self):
         if self.busy:
-            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Another task is still running, please wait.")
             return
         feats, apps = self._db_selection()
         if not feats and not apps:
-            self.info("Hiçbir değişiklik seçilmedi.")
+            self.info("No changes selected.")
             return
         try:
             self.bridge.validate(feats, apps)
@@ -1169,29 +1169,29 @@ class App(ctk.CTk):
         names = [b.features[x].label if x in b.features else x for x in feats]
         summary = "\n".join(f"  • {n}" for n in names[:18]) + (f"\n  … +{len(names) - 18}" if len(names) > 18 else "")
         if apps:
-            summary += f"\n  • {len(apps)} uygulama kaldırılacak"
+            summary += f"\n  • {len(apps)} apps will be removed"
         warn = ""
         if risky:
-            warn += "\n\n⚠ Güvenliği etkileyen ayarlar: " + ", ".join(risky)
+            warn += "\n\n⚠ Settings that affect security: " + ", ".join(risky)
         if unsafe_apps:
-            warn += "\n\n⚠ RİSKLİ uygulamalar kaldırılacak: " + ", ".join(unsafe_apps)
+            warn += "\n\n⚠ RISKY apps will be removed: " + ", ".join(unsafe_apps)
         found = conflicts.detect()
         if found:
-            warn += "\n\n⚠ Çakışan program: " + ", ".join(sorted({c.program for c in found}))
-        rp = "\n\nÖnce geri yükleme noktası oluşturulacak." if self.settings["create_restore_point"] else \
-            "\n\n⚠ Geri yükleme noktası KAPALI (Ayarlar)."
-        if not self.ask(f"Win11Debloat şunları uygulayacak:\n{summary}{warn}{rp}\n\nDevam?"):
+            warn += "\n\n⚠ Conflicting program: " + ", ".join(sorted({c.program for c in found}))
+        rp = "\n\nA restore point will be created first." if self.settings["create_restore_point"] else \
+            "\n\n⚠ Restore point is OFF (Settings)."
+        if not self.ask(f"Win11Debloat will apply the following:\n{summary}{warn}{rp}\n\nContinue?"):
             return
         holder: dict = {}
 
         def work():
             holder["rc"] = rc = debloat.run(b, feats, apps, restore_point=self.settings["create_restore_point"],
                                             dry_run=dry, log=self.db_out)
-            self.db_out(f"[BİTTİ] Çıkış kodu: {rc}")
+            self.db_out(f"[DONE] Exit code: {rc}")
 
         self.db_btn_apply.configure(state="disabled")
-        self.db_title.configure(text="uygulanıyor…")
-        self.db_sub.configure(text="Win11Debloat çalışıyor; ayrıntılar aşağıdaki kayıtta.", text_color=self.pal["subtext"])
+        self.db_title.configure(text="applying…")
+        self.db_sub.configure(text="Win11Debloat is running; see the log below for details.", text_color=self.pal["subtext"])
         self._db_progress(True)
         self.run_bg(work, done=lambda: self._db_finish(holder.get("rc", -1), dry))
 
@@ -1209,42 +1209,42 @@ class App(ctk.CTk):
         self._db_refresh()
         p = self.pal
         if rc == 0:
-            self.db_title.configure(text="simülasyon tamamlandı" if dry else "değişiklik uygulandı")
-            self.db_sub.configure(text="✔ Win11Debloat başarıyla tamamlandı. Bazı ayarlar için yeniden başlatın.",
+            self.db_title.configure(text="dry run complete" if dry else "changes applied")
+            self.db_sub.configure(text="✔ Win11Debloat finished successfully. Some settings need a restart.",
                                   text_color=p["good"])
         else:
-            self.db_title.configure(text="uygulama tamamlanamadı")
-            self.db_sub.configure(text=f"✖ Çıkış kodu {maintenance.rc_text(rc)}. Ayrıntılar aşağıdaki kayıtta.",
+            self.db_title.configure(text="couldn't finish applying")
+            self.db_sub.configure(text=f"✖ Exit code {maintenance.rc_text(rc)}. See the log below for details.",
                                   text_color=p["warn"])
 
     def _db_original_gui(self):
-        if not self.need_admin("Win11Debloat arayüzü"):
+        if not self.need_admin("The Win11Debloat interface"):
             return
         try:
             import subprocess
             script = self.bridge.runtime_copy()
             system._popen(self.bridge.gui_command(script), stdin=subprocess.DEVNULL)
-            self.db_out("[BİLGİ] Orijinal Win11Debloat arayüzü açılıyor…")
+            self.db_out("[INFO] Opening the original Win11Debloat interface…")
         except Exception as exc:
-            self.error(f"Açılamadı: {exc}")
+            self.error(f"Couldn't open it: {exc}")
 
-    # ================================================================== ONARIM
+    # ================================================================== REPAIR
     def _page_repair(self, f):
-        self.page_header(f, "Sistem Onarımı", "Windows'un kendi onarım araçları. Bozuk sistem dosyalarını "
-                                              "orijinalleriyle değiştirir, hiçbir şey silmez.")
-        # --- durum karti: calisan arac + belirsiz ilerleme + son sonuc
+        self.page_header(f, "System Repair", "Windows' built-in repair tools. They replace corrupted system "
+                                              "files with the originals and never delete anything.")
+        # --- status card: running tool + indeterminate progress + last result
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
         self.rep_icon = self.label(top, "✚", role="accent", size=30, weight="bold", family=FONT_DISPLAY, width=48)
         self.rep_icon.grid(row=0, column=0, rowspan=2, padx=(20, 12), pady=12, sticky="w")
-        self.rep_title = self.label(top, "Onarıma hazır", size=16, weight="bold")
+        self.rep_title = self.label(top, "Ready to repair", size=16, weight="bold")
         self.rep_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.rep_sub = self.label(top, "Önerilen sıra: önce DISM onarımı, ardından SFC taraması. "
-                                       "Araçlar hiçbir dosyayı silmez.", role="sub", size=12, wraplength=600)
+        self.rep_sub = self.label(top, "Recommended order: DISM repair first, then an SFC scan. "
+                                       "These tools never delete files.", role="sub", size=12, wraplength=600)
         self.rep_sub.grid(row=1, column=1, sticky="nw", pady=(0, 14))
         if not self.is_admin:
-            self.button(top, "Yönetici olarak aç", self._relaunch_ask, kind="secondary", width=160).grid(
+            self.button(top, "Open as administrator", self._relaunch_ask, kind="secondary", width=160).grid(
                 row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
         self.rep_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.rep_bar.set(0)
@@ -1252,29 +1252,29 @@ class App(ctk.CTk):
         lst = self.make_list(f)
         lst.grid(row=2, column=0, sticky="nsew", pady=10)
         self.rep_list = lst
-        adm = "" if self.is_admin else "  ·  yönetici gerekir"
+        adm = "" if self.is_admin else "  ·  requires administrator"
         tools = [
-            ("dism_fix", "DISM onarımı", "Windows görüntüsünü Windows Update üzerinden onarır. SFC'den önce önerilir.",
-             "15–30 dk", lambda it: self._repair(maintenance.DISM_RESTORE_CMD, "DISM onarımı", it.key)),
-            ("sfc", "SFC taraması", "Korunan sistem dosyalarını denetler, bozuk olanları orijinalleriyle değiştirir.",
-             "10–20 dk", lambda it: self._repair(maintenance.SFC_CMD, "SFC taraması", it.key)),
-            ("dism_scan", "DISM sağlık taraması", "Windows görüntüsünde bozulma olup olmadığını yalnızca denetler.",
-             "5–10 dk", lambda it: self._repair(maintenance.DISM_CHECK_CMD, "DISM sağlık taraması", it.key)),
+            ("dism_fix", "DISM repair", "Repairs the Windows image using Windows Update. Recommended before SFC.",
+             "15–30 min", lambda it: self._repair(maintenance.DISM_RESTORE_CMD, "DISM repair", it.key)),
+            ("sfc", "SFC scan", "Checks protected system files and replaces corrupted ones with the originals.",
+             "10–20 min", lambda it: self._repair(maintenance.SFC_CMD, "SFC scan", it.key)),
+            ("dism_scan", "DISM health scan", "Only checks whether the Windows image is corrupted.",
+             "5–10 min", lambda it: self._repair(maintenance.DISM_CHECK_CMD, "DISM health scan", it.key)),
         ]
         restore = [
-            ("rp", "Geri yükleme noktası oluştur", "Şimdiki sistem durumunu kaydeder; sorun olursa geri dönersiniz.",
-             "~1 dk", lambda it: self._restore_point()),
+            ("rp", "Create restore point", "Saves the current system state so you can go back if something goes wrong.",
+             "~1 min", lambda it: self._restore_point()),
         ]
-        items = [Item("hdr_fix", "header", "Tarama ve onarım", sub="Windows'un kendi araçları; sonuç aşağıdaki "
-                                                                     "kayıtta ve satırın sağında görünür.")]
-        items += [Item(k, "action", t, sub=d + adm, right=f"⏱ {dur}", action="Çalıştır", callback=cb)
+        items = [Item("hdr_fix", "header", "Scan and repair", sub="Windows' built-in tools; the result appears in the log "
+                                                                     "below and on the right of the row.")]
+        items += [Item(k, "action", t, sub=d + adm, right=f"⏱ {dur}", action="Run", callback=cb)
                   for k, t, d, dur, cb in tools]
-        items += [Item("hdr_restore", "header", "Geri yükleme")]
-        items += [Item(k, "action", t, sub=d + adm, right=f"⏱ {dur}", action="Oluştur", callback=cb)
+        items += [Item("hdr_restore", "header", "Restore")]
+        items += [Item(k, "action", t, sub=d + adm, right=f"⏱ {dur}", action="Create", callback=cb)
                   for k, t, d, dur, cb in restore]
-        items += [Item("rstrui", "action", "Sistem Geri Yükleme", sub="Önceki bir geri yükleme noktasına dönün "
-                                                                       "(Windows sihirbazı açılır).",
-                       action="Aç", callback=lambda it: system.open_target("rstrui.exe"))]
+        items += [Item("rstrui", "action", "System Restore", sub="Go back to an earlier restore point "
+                                                                       "(opens the Windows wizard).",
+                       action="Open", callback=lambda it: system.open_target("rstrui.exe"))]
         lst.set_items(items)
         log, self.repair_log, self.repair_out = self.make_log(f, height=80)
         log.grid(row=3, column=0, sticky="nsew")
@@ -1295,29 +1295,29 @@ class App(ctk.CTk):
             self.rep_bar.grid_forget()
 
     def _rep_result(self, key: str, title: str, ok: bool, detail: str):
-        """Bitis: durum karti + satirin sagindaki sonuc etiketi."""
+        """Finish: status card + result label on the right of the row."""
         if ok:
-            self._rep_status("✔", f"{title} tamamlandı", detail, tone="good")
+            self._rep_status("✔", f"{title} complete", detail, tone="good")
         else:
-            self._rep_status("✖", f"{title} başarısız", detail, tone="warn")
+            self._rep_status("✖", f"{title} failed", detail, tone="warn")
         it = self.rep_list.get(key)
         if it:
-            it.right, it.tone = ("✔ tamam" if ok else "✖ hata"), ("good" if ok else "warn")
+            it.right, it.tone = ("✔ done" if ok else "✖ error"), ("good" if ok else "warn")
             self.rep_list.render_keep_scroll()
 
     def _rep_start(self, key: str, title: str) -> bool:
         if self.busy:
-            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Another task is still running, please wait.")
             return False
-        self._rep_status("⟳", f"Çalışıyor: {title}", "Bu işlem uzun sürebilir; pencereyi kapatmayın.", running=True)
+        self._rep_status("⟳", f"Running: {title}", "This can take a while; don't close the window.", running=True)
         it = self.rep_list.get(key)
         if it:
-            it.right, it.tone = "⟳ çalışıyor…", "normal"
+            it.right, it.tone = "⟳ running…", "normal"
             self.rep_list.render_keep_scroll()
         return True
 
-    def _repair(self, cmd, title: str = "Onarım", key: str = ""):
-        if not self.need_admin("Onarım"):
+    def _repair(self, cmd, title: str = "Repair", key: str = ""):
+        if not self.need_admin("Repair"):
             return
         if not self._rep_start(key, title):
             return
@@ -1325,67 +1325,67 @@ class App(ctk.CTk):
 
         def work():
             holder["rc"] = rc = maintenance.run_repair(cmd, self.repair_out)
-            self.repair_out(f"[BİTTİ] Çıkış kodu: {rc}")
+            self.repair_out(f"[DONE] Exit code: {rc}")
 
         def done():
             rc = holder.get("rc", -1)
-            self._rep_result(key, title, rc == 0, "✔ Sorun bulunmadı veya onarıldı; ayrıntılar kayıtta." if rc == 0
-                             else f"✖ Çıkış kodu {maintenance.rc_text(rc)}. Ayrıntılar aşağıdaki kayıtta.")
+            self._rep_result(key, title, rc == 0, "✔ No problems found, or they were repaired; see the log for details." if rc == 0
+                             else f"✖ Exit code {maintenance.rc_text(rc)}. See the log below for details.")
         self.run_bg(work, done=done)
 
     def _restore_point(self):
-        if not self.need_admin("Geri yükleme noktası"):
+        if not self.need_admin("Creating a restore point"):
             return
-        if not self._rep_start("rp", "Geri yükleme noktası"):
+        if not self._rep_start("rp", "Restore point"):
             return
         holder: dict = {}
 
         def work():
-            holder["ok"] = debloat.create_restore_point("mrd-cln manuel", self.repair_out)
+            holder["ok"] = debloat.create_restore_point("mrd-cln manual", self.repair_out)
 
         self.run_bg(work, done=lambda: self._rep_result(
-            "rp", "Geri yükleme noktası", bool(holder.get("ok")),
-            "Sistem durumu kaydedildi." if holder.get("ok") else "Oluşturulamadı; Sistem Koruması açık mı?"))
+            "rp", "Restore point", bool(holder.get("ok")),
+            "System state saved." if holder.get("ok") else "Couldn't create it; is System Protection turned on?"))
 
-    # =========================================================== GUNCELLEMELER
+    # ================================================================= UPDATES
     def _page_updates(self, f):
-        self.page_header(f, "Yazılım Güncelleme", "winget ile kurulu uygulamalarınızı denetleyin ve tek tıkla "
-                                                  "güncelleyin.")
-        # --- ozet karti: buyuk sayac + durum + ilerleme cubugu + dugmeler
+        self.page_header(f, "Software Updates", "Check your installed apps with winget and update them "
+                                                  "in one click.")
+        # --- summary card: big counter + status + progress bar + buttons
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
         self.upd_count = self.label(top, "–", role="accent", size=34, weight="bold", family=FONT_DISPLAY)
         self.upd_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
-        self.upd_title = self.label(top, "Henüz denetlenmedi", size=16, weight="bold")
+        self.upd_title = self.label(top, "Not checked yet", size=16, weight="bold")
         self.upd_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.upd_sub = self.label(top, "«Denetle» ile güncellemesi olan uygulamaları bulun.", role="sub", size=12,
+        self.upd_sub = self.label(top, "Click «Check» to find apps with available updates.", role="sub", size=12,
                                   wraplength=430)
         self.upd_sub.grid(row=1, column=1, sticky="nw", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
-        self.upd_btn_update = self.button(btns, "Seçilenleri güncelle", self._upd_selected, kind="secondary",
+        self.upd_btn_update = self.button(btns, "Update selected", self._upd_selected, kind="secondary",
                                           width=190)
         self.upd_btn_update.pack(side="right", padx=(8, 0))
         self.upd_btn_update.configure(state="disabled")
-        self.upd_btn_check = self.button(btns, "Denetle", self._upd_check, width=120)
+        self.upd_btn_check = self.button(btns, "Check", self._upd_check, width=120)
         self.upd_btn_check.pack(side="right")
         self.upd_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.upd_bar.set(0)
 
-        # --- paket listesi
+        # --- package list
         self.upd_list = self.make_list(f, on_change=lambda it: self._upd_refresh())
         self.upd_list.grid(row=2, column=0, sticky="nsew", pady=10)
-        self.upd_list.set_items([Item("hint", "text", "Uygulamalarınızın güncel olup olmadığını görmek için "
-                                                      "«Denetle»ye basın.", tone="muted")])
+        self.upd_list.set_items([Item("hint", "text", "Click «Check» to see whether your apps are "
+                                                      "up to date.", tone="muted")])
         log, self.upd_log, self.upd_out = self.make_log(f, height=110)
         log.grid(row=3, column=0, sticky="nsew")
         f.grid_rowconfigure(2, weight=4)
         f.grid_rowconfigure(3, weight=1)
 
-    # durum yardimcilari
+    # status helpers
     def _upd_progress(self, value=None, indeterminate=False):
-        """value=None: cubugu gizle; indeterminate: bekleme animasyonu."""
+        """value=None: hide the bar; indeterminate: waiting animation."""
         bar = self.upd_bar
         if value is None and not indeterminate:
             bar.stop()
@@ -1410,15 +1410,15 @@ class App(ctk.CTk):
         return [it for it in self.upd_list.items if it.key.startswith("pkg:")]
 
     def _upd_refresh(self):
-        """Secim degisince dugme yazisi ve 'tumunu sec' satiri guncellenir."""
+        """Updates the button text and the 'select all' row when the selection changes."""
         pkgs = [it for it in self._upd_packages() if it.enabled]
         sel = [it for it in pkgs if it.checked]
-        self.upd_btn_update.configure(text=f"Seçilenleri güncelle ({len(sel)})" if sel else "Seçilenleri güncelle",
+        self.upd_btn_update.configure(text=f"Update selected ({len(sel)})" if sel else "Update selected",
                                       state="normal" if sel and not self.busy else "disabled")
         allrow = self.upd_list.get("all")
         if allrow:
-            allrow.action = "Hiçbirini seçme" if pkgs and len(sel) == len(pkgs) else "Tümünü seç"
-            allrow.right = f"{len(sel)}/{len(pkgs)} seçili"
+            allrow.action = "Select none" if pkgs and len(sel) == len(pkgs) else "Select all"
+            allrow.right = f"{len(sel)}/{len(pkgs)} selected"
             self.upd_list.render_keep_scroll()
 
     def _upd_toggle_all(self, _it=None):
@@ -1436,20 +1436,20 @@ class App(ctk.CTk):
                 setattr(it, k, v)
             self.upd_list.render_keep_scroll()
 
-    # akislar
+    # flows
     def _upd_check(self):
         if self.busy:
-            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Another task is still running, please wait.")
             return
         holder = {}
 
         def work():
-            self.upd_out("» winget ile güncellemeler denetleniyor…")
+            self.upd_out("» Checking for updates with winget…")
             holder["res"] = maintenance.check_updates()
 
         self.upd_btn_check.configure(state="disabled")
         self.upd_btn_update.configure(state="disabled")
-        self._upd_status("…", "Denetleniyor…", "winget kaynakları sorgulanıyor, bu biraz sürebilir.")
+        self._upd_status("…", "Checking…", "Querying winget sources, this may take a moment.")
         self._upd_progress(indeterminate=True)
         self.run_bg(work, done=lambda: self._upd_render(holder.get("res")))
 
@@ -1457,62 +1457,62 @@ class App(ctk.CTk):
         from datetime import datetime
         self._upd_progress(None)
         self.upd_btn_check.configure(state="normal")
-        stamp = f"Son denetim {datetime.now():%H:%M}"
+        stamp = f"Last checked {datetime.now():%H:%M}"
         if res is None or not res.ok:
-            msg = res.message if res else "Denetim tamamlanamadı."
-            self._upd_status("!", "Denetlenemedi", msg, tone="warn")
+            msg = res.message if res else "The check couldn't be completed."
+            self._upd_status("!", "Couldn't check", msg, tone="warn")
             self.upd_list.set_items([Item("err", "text", msg, tone="warn")])
-            self.upd_out("[HATA] " + msg)
+            self.upd_out("[ERROR] " + msg)
             self._upd_refresh()
             return
         ups = res.updates
         if not ups:
-            self._upd_status("✔", "Her şey güncel", f"{stamp} · güncellemesi olan uygulama yok.", tone="good")
-            self.upd_list.set_items([Item("none", "text", "✔  Tüm uygulamalarınız güncel.", tone="good")])
-            self.upd_out("Güncelleme bulunamadı.")
+            self._upd_status("✔", "Everything is up to date", f"{stamp} · no apps have updates.", tone="good")
+            self.upd_list.set_items([Item("none", "text", "✔  All your apps are up to date.", tone="good")])
+            self.upd_out("No updates found.")
             self._upd_refresh()
             return
-        self._upd_status(str(len(ups)), "güncelleme mevcut",
-                         f"{stamp} · güncellemek istediklerinizi seçin.")
-        items = [Item("all", "action", "Güncelleme bekleyen uygulamalar", sub="Sürüm değişimi sağda gösterilir.",
-                      action="Tümünü seç", callback=self._upd_toggle_all)]
+        self._upd_status(str(len(ups)), "updates available",
+                         f"{stamp} · select the ones you want to update.")
+        items = [Item("all", "action", "Apps with pending updates", sub="The version change is shown on the right.",
+                      action="Select all", callback=self._upd_toggle_all)]
         for u in ups:
             sub = f"{u.id}  ·  {u.source or 'winget'}"
             if u.truncated:
-                sub += "  ·  kimlik kısaltılmış, buradan güncellenemez"
+                sub += "  ·  ID is truncated, can't be updated from here"
             items.append(Item(f"pkg:{u.id}", "check", u.name or u.id, sub=sub,
                               right=f"{u.current or '?'}  →  {u.available}", checked=not u.truncated,
                               enabled=not u.truncated, tone="muted" if u.truncated else "normal",
                               data={"pkg": u}))
         self.upd_list.set_items(items)
-        self.upd_out(f"{len(ups)} güncelleme bulundu.")
+        self.upd_out(f"{len(ups)} updates found.")
         self._upd_refresh()
 
     def _upd_selected(self):
         sel = [it for it in self._upd_packages() if it.enabled and it.checked]
         if not sel:
-            self.info("Güncellenecek uygulama seçin.")
+            self.info("Select an app to update.")
             return
         n = len(sel)
         if self.settings["dry_run"]:
             for it in sel:
-                self._upd_mark(it.key, "simülasyon: güncellenecekti", "muted")
-            self.upd_out(f"[SİMÜLASYON] {n} uygulama güncellenecekti: " + ", ".join(it.text for it in sel))
+                self._upd_mark(it.key, "dry run: would be updated", "muted")
+            self.upd_out(f"[DRY RUN] {n} apps would be updated: " + ", ".join(it.text for it in sel))
             return
         names = "\n".join(f"  • {it.text}  ({it.data['pkg'].current} → {it.data['pkg'].available})"
-                          for it in sel[:12]) + (f"\n  … ve {n - 12} uygulama daha" if n > 12 else "")
-        if not self.ask(f"{n} uygulama güncellenecek:\n{names}\n\nGüncellenen programlar kapanabilir. Devam?"):
+                          for it in sel[:12]) + (f"\n  … and {n - 12} more apps" if n > 12 else "")
+        if not self.ask(f"{n} apps will be updated:\n{names}\n\nPrograms being updated may close. Continue?"):
             return
         if self.busy:
-            self.warn("Başka bir işlem devam ediyor, lütfen bekleyin.")
+            self.warn("Another task is still running, please wait.")
             return
         result = {"ok": 0}
 
         def work():
             for i, it in enumerate(sel, 1):
                 pkg = it.data["pkg"]
-                self.ui(self._upd_mark, it.key, "⟳ güncelleniyor…", "normal")
-                self.ui(self._upd_status, f"{i}/{n}", f"Güncelleniyor: {it.text}", f"{pkg.current} → {pkg.available}")
+                self.ui(self._upd_mark, it.key, "⟳ updating…", "normal")
+                self.ui(self._upd_status, f"{i}/{n}", f"Updating: {it.text}", f"{pkg.current} → {pkg.available}")
                 self.ui(self._upd_progress, (i - 1) / n)
                 self.upd_out(f"» {it.text} ({pkg.id})")
                 rc = maintenance.upgrade_one(pkg.id, self.upd_out)
@@ -1520,8 +1520,8 @@ class App(ctk.CTk):
                     result["ok"] += 1
                     self.ui(self._upd_mark, it.key, f"✔ {pkg.available}", "good", checked=False, enabled=False)
                 else:
-                    self.ui(self._upd_mark, it.key, f"✖ başarısız ({maintenance.rc_text(rc)})", "warn")
-                    self.upd_out(f"[HATA] {it.text}: çıkış kodu {maintenance.rc_text(rc)}")
+                    self.ui(self._upd_mark, it.key, f"✖ failed ({maintenance.rc_text(rc)})", "warn")
+                    self.upd_out(f"[ERROR] {it.text}: exit code {maintenance.rc_text(rc)}")
                 self.ui(self._upd_progress, i / n)
 
         def done():
@@ -1529,9 +1529,9 @@ class App(ctk.CTk):
             self._upd_progress(None)
             self.upd_btn_check.configure(state="normal")
             tone = "good" if ok == n else "warn"
-            self._upd_status(f"{ok}/{n}", "Güncelleme tamamlandı" if ok == n else "Bazı güncellemeler başarısız",
-                             "Başarısız olanlar için ayrıntılar aşağıdaki kayıtta.", tone=tone)
-            self.upd_out(f"[BİTTİ] {ok}/{n} uygulama güncellendi.")
+            self._upd_status(f"{ok}/{n}", "Updates complete" if ok == n else "Some updates failed",
+                             "See the log below for details on the failed ones.", tone=tone)
+            self.upd_out(f"[DONE] {ok}/{n} apps updated.")
             self._upd_refresh()
 
         self.upd_btn_check.configure(state="disabled")
@@ -1539,15 +1539,15 @@ class App(ctk.CTk):
         self._upd_progress(0)
         self.run_bg(work, done=done)
 
-    # ==================================================================== TEMA
+    # =================================================================== THEME
     def _page_theme(self, f):
-        self.page_header(f, "Görünüm", "Bir temaya tıklayın; anında uygulanır ve kaydedilir.")
-        # --- tema onizleme kartlari: her biri temanin KENDI renkleriyle cizilmis mini pencere
+        self.page_header(f, "Appearance", "Click a theme; it's applied and saved right away.")
+        # --- theme preview cards: each one is a mini window drawn in that theme's OWN colors
         box = self.card(f)
         box.grid(row=1, column=0, sticky="ew")
         hdr = ctk.CTkFrame(box, fg_color="transparent")
         hdr.pack(fill="x", padx=18, pady=(14, 2))
-        self.label(hdr, "TEMA", role="accent", size=12, weight="bold").pack(side="left")
+        self.label(hdr, "THEME", role="accent", size=12, weight="bold").pack(side="left")
         self.theme_hint = self.label(hdr, "", role="sub", size=11)
         self.theme_hint.pack(side="right")
         grid = ctk.CTkFrame(box, fg_color="transparent")
@@ -1569,7 +1569,7 @@ class App(ctk.CTk):
             nm.pack(side="left")
             mark = ctk.CTkLabel(row, text="", font=(FONT_TEXT, 11, "bold"))
             mark.pack(side="right")
-            sub = self.label(card, "Koyu · cam destekli" if tp["glass"] else "Açık · düz arka plan", role="sub",
+            sub = self.label(card, "Dark · supports glass" if tp["glass"] else "Light · solid background", role="sub",
                              size=11)
             sub.pack(anchor="w", padx=12, pady=(0, 10))
             for w in (card, cv, row, nm, mark, sub):
@@ -1578,25 +1578,25 @@ class App(ctk.CTk):
                 w.bind("<Leave>", lambda e, n=name: self._theme_card_hover(n, False), add="+")
                 w.configure(cursor="hand2")
             self._theme_cards[name] = {"card": card, "mark": mark}
-        # tema degisince (apply_theme listeleri yeniden cizer) kartlar da yeniden boyanir
+        # when the theme changes (apply_theme redraws the lists) the cards are repainted too
         self._paint_theme_cards()
 
-        # --- efektler
-        self.theme_list = self.make_list(f)  # tek oge (cam efekti) kendi callback'iyle calisir
+        # --- effects
+        self.theme_list = self.make_list(f)  # single item (glass effect) works through its own callback
         self.theme_list.grid(row=2, column=0, sticky="nsew", pady=(10, 0))
-        support = "" if glass.supported() else "  (Bu Windows sürümünde desteklenmiyor: Windows 11 22H2+ gerekir.)"
+        support = "" if glass.supported() else "  (Not supported on this Windows version: requires Windows 11 22H2+.)"
         self.theme_list.set_items([
-            Item("hdr_fx", "header", "Efektler"),
-            Item("glass", "toggle", "Cam efekti (acrylic)",
-                 sub="Kartların arasındaki boşluklar bulanık cam olur. Yalnızca koyu temalarda; kapatırsanız düz "
-                     "renk kullanılır." + support,
+            Item("hdr_fx", "header", "Effects"),
+            Item("glass", "toggle", "Glass effect (acrylic)",
+                 sub="The gaps between cards become frosted glass. Dark themes only; when off, a solid "
+                     "color is used." + support,
                  checked=bool(self.settings.get("glass", True)), enabled=glass.supported(),
                  callback=self._toggle_glass)])
         f.grid_rowconfigure(2, weight=1)
 
     @staticmethod
     def _draw_theme_mock(cv, t: dict) -> None:
-        """Temanin kendi renkleriyle kucuk bir pencere taslagi: kenar cubugu, baslik karti, liste."""
+        """A small window mock-up in the theme's own colors: sidebar, header card, list."""
         cv.delete("all")
         w, h = max(cv.winfo_width(), 120), max(cv.winfo_height(), 60)
 
@@ -1633,8 +1633,8 @@ class App(ctk.CTk):
         for name, parts in self._theme_cards.items():
             on = name == self.theme_name
             parts["card"].configure(fg_color=p["card2"], border_color=p["accent"] if on else p["border"])
-            parts["mark"].configure(text="✓ Seçili" if on else "", text_color=p["accent_text"])
-        self.theme_hint.configure(text=f"Etkin tema: {self.theme_name}")
+            parts["mark"].configure(text="✓ Selected" if on else "", text_color=p["accent_text"])
+        self.theme_hint.configure(text=f"Active theme: {self.theme_name}")
 
     def _theme_card_hover(self, name: str, inside: bool) -> None:
         if name == self.theme_name:
@@ -1648,75 +1648,75 @@ class App(ctk.CTk):
 
     def _set_theme(self, name):
         self.settings["theme"] = name
-        self.apply_theme(name)  # initial=False: tema kartlarini da yeniden boyar
+        self.apply_theme(name)  # initial=False: also repaints the theme cards
 
     def _toggle_glass(self, it, value):
         self.settings["glass"] = bool(value)
         self.after(10, lambda: self.apply_theme(self.theme_name))
         return True
 
-    # ================================================================= AYARLAR
-    AUTO_SUB = ("Uygulama açıldığında güvenli iyileştirmeleri uygular. Başka bir optimizasyon programı kurulu "
-                "veya çalışıyorsa izin verilmez.")
+    # ================================================================ SETTINGS
+    AUTO_SUB = ("Applies safe improvements when the app starts. Not allowed if another optimization program is "
+                "installed or running.")
 
-    INTERVALS = [("6 saatte bir", 6), ("12 saatte bir", 12), ("Günde bir", 24), ("3 günde bir", 72),
-                 ("Haftada bir", 168)]
-    FILE_AGES = [("1 saatten eski", 1), ("6 saatten eski", 6), ("24 saatten eski", 24), ("3 günden eski", 72),
-                 ("1 haftadan eski", 168)]
+    INTERVALS = [("Every 6 hours", 6), ("Every 12 hours", 12), ("Once a day", 24), ("Every 3 days", 72),
+                 ("Once a week", 168)]
+    FILE_AGES = [("Older than 1 hour", 1), ("Older than 6 hours", 6), ("Older than 24 hours", 24),
+                 ("Older than 3 days", 72), ("Older than 1 week", 168)]
 
     def _choice_label(self, options, value, default):
         return next((lbl for lbl, v in options if v == value), default)
 
     def _page_settings(self, f):
-        self.page_header(f, "Ayarlar", "Otomatik hızlandırma, güvenlik ve uygulama tercihleri. "
-                                       "Değişiklikler anında kaydedilir.")
+        self.page_header(f, "Settings", "Automatic speed-up, safety and app preferences. "
+                                       "Changes are saved right away.")
         self.set_list = self.make_list(f)
         self.set_list.grid(row=1, column=0, sticky="nsew")
         s = self.settings
         save = lambda it, v: self._save_value(it.key, v)   # noqa: E731
         admin_row = (
-            Item("admin", "text", "✔  Uygulama yönetici yetkisiyle çalışıyor; tüm özellikler kullanılabilir.",
+            Item("admin", "text", "✔  Running as administrator; all features are available.",
                  tone="good")
             if self.is_admin else
-            Item("admin", "action", "Yönetici olarak yeniden başlat",
-                 sub="Şu an standart yetkiyle çalışıyor. Debloat, onarım ve oturum açılışı görevi yönetici ister.",
-                 action="Yükselt", callback=lambda it: self._relaunch_ask()))
+            Item("admin", "action", "Restart as administrator",
+                 sub="Currently running as a standard user. Debloat, repair and the sign-in task need administrator rights.",
+                 action="Elevate", callback=lambda it: self._relaunch_ask()))
         self.set_list.set_items([
-            Item("hdr_auto", "header", "Otomatik hızlandırma",
-                 sub="Başka bir optimizasyon programı varsa otomatik mod açılmaz."),
-            Item("auto_optimize", "toggle", "Otomatik PC hızlandırma", sub=self.AUTO_SUB,
+            Item("hdr_auto", "header", "Automatic speed-up",
+                 sub="Automatic mode can't be turned on if another optimization program is present."),
+            Item("auto_optimize", "toggle", "Automatic PC speed-up", sub=self.AUTO_SUB,
                  checked=bool(s["auto_optimize"]), callback=self._toggle_auto),
-            Item("auto_interval_hours", "choice", "Çalışma sıklığı", sub="Otomatik iyileştirmeler en sık bu aralıkla çalışır.",
-                 right=self._choice_label(self.INTERVALS, s["auto_interval_hours"], "Günde bir"),
+            Item("auto_interval_hours", "choice", "How often to run", sub="Automatic improvements run at most this often.",
+                 right=self._choice_label(self.INTERVALS, s["auto_interval_hours"], "Once a day"),
                  data={"options": self.INTERVALS}, callback=save),
-            Item("auto_include_debloat", "toggle", "Win11Debloat performans ayarlarını dahil et",
-                 sub="Telemetri, Bing, öneriler, oyun kaydı gibi arka plan yükünü kapatır (geri alınabilir).",
+            Item("auto_include_debloat", "toggle", "Include Win11Debloat performance settings",
+                 sub="Turns off background load such as telemetry, Bing, suggestions and game recording (reversible).",
                  checked=bool(s["auto_include_debloat"]), callback=self._toggle_simple),
-            Item("task", "toggle", "Oturum açılışında arka planda çalıştır",
-                 sub="Görev Zamanlayıcı'ya görev ekler (yönetici gerekir).", checked=False, callback=self._toggle_task),
-            Item("hdr_clean", "header", "Temizlik"),
-            Item("min_file_age_hours", "choice", "Korunacak yeni dosyalar",
-                 sub="Bundan yeni geçici dosyalar silinmez; açık programların dosyaları korunur.",
-                 right=self._choice_label(self.FILE_AGES, s["min_file_age_hours"], "24 saatten eski"),
+            Item("task", "toggle", "Run in the background at sign-in",
+                 sub="Adds a task to Task Scheduler (requires administrator).", checked=False, callback=self._toggle_task),
+            Item("hdr_clean", "header", "Cleanup"),
+            Item("min_file_age_hours", "choice", "Keep recent files",
+                 sub="Temporary files newer than this aren't deleted; files of open programs are kept.",
+                 right=self._choice_label(self.FILE_AGES, s["min_file_age_hours"], "Older than 24 hours"),
                  data={"options": self.FILE_AGES}, callback=save),
-            Item("hdr_safe", "header", "Güvenlik"),
-            Item("create_restore_point", "toggle", "Değişiklikten önce geri yükleme noktası oluştur",
-                 sub="Önerilir. Oluşturulamazsa sistem ayarları değiştirilmez.",
+            Item("hdr_safe", "header", "Safety"),
+            Item("create_restore_point", "toggle", "Create a restore point before changes",
+                 sub="Recommended. If it can't be created, system settings are left unchanged.",
                  checked=bool(s["create_restore_point"]), callback=self._toggle_simple),
-            Item("dry_run", "toggle", "Simülasyon modu",
-                 sub="Hiçbir dosya silinmez, hiçbir ayar değişmez; yalnızca ne yapılacağı gösterilir.",
+            Item("dry_run", "toggle", "Dry run mode",
+                 sub="No files are deleted and no settings change; it only shows what would be done.",
                  checked=bool(s["dry_run"]), callback=self._toggle_simple),
-            Item("hdr_tools", "header", "Araçlar"),
-            Item("conflicts", "action", "Çakışan programları denetle",
-                 sub="CCleaner, Razer Cortex, Advanced SystemCare gibi programları arar.",
-                 action="Denetle", callback=lambda it: self._check_conflicts()),
-            Item("auto_now", "action", "Güvenli iyileştirmeleri şimdi uygula",
-                 sub="Otomatik modun yaptığını bir kez, hemen çalıştırır.",
-                 action="Çalıştır", callback=lambda it: self._auto_now()),
-            Item("hdr_app", "header", "Uygulama"),
+            Item("hdr_tools", "header", "Tools"),
+            Item("conflicts", "action", "Check for conflicting programs",
+                 sub="Looks for programs like CCleaner, Razer Cortex and Advanced SystemCare.",
+                 action="Check", callback=lambda it: self._check_conflicts()),
+            Item("auto_now", "action", "Apply safe improvements now",
+                 sub="Runs what automatic mode does, once, right now.",
+                 action="Run", callback=lambda it: self._auto_now()),
+            Item("hdr_app", "header", "App"),
             admin_row,
-            Item("data_dir", "action", "Ayarlar ve kayıt klasörü", sub=str(paths.data_dir()),
-                 action="Klasörü aç", callback=lambda it: system.open_target(str(paths.data_dir()))),
+            Item("data_dir", "action", "Settings and log folder", sub=str(paths.data_dir()),
+                 action="Open folder", callback=lambda it: system.open_target(str(paths.data_dir()))),
             Item("about", "text", f"{APP_NAME} v{VERSION}  ·  Win11Debloat "
                                   f"{self.bridge.version if self.bridge else '—'}  ·  GPL-3.0", tone="muted"),
         ])
@@ -1738,29 +1738,29 @@ class App(ctk.CTk):
     def _toggle_auto(self, it, value):
         if not value:
             self.settings["auto_optimize"] = False
-            self.set_out("[AYAR] Otomatik hızlandırma kapatıldı.")
+            self.set_out("[SETTING] Automatic speed-up turned off.")
             return True
-        self.set_list.update_item("auto_optimize", enabled=False, sub="Çakışan programlar denetleniyor…")
-        self.set_out("[DENETİM] Çakışan optimizasyon programları aranıyor…")
+        self.set_list.update_item("auto_optimize", enabled=False, sub="Checking for conflicting programs…")
+        self.set_out("[CHECK] Looking for conflicting optimization programs…")
         threading.Thread(target=lambda: self.ui(self._finish_toggle_auto, conflicts.detect()), daemon=True).start()
-        return False   # sonuc gelene kadar anahtar kapali kalir
+        return False   # the switch stays off until the result arrives
 
     def _finish_toggle_auto(self, found):
         if found:
             self.settings["auto_optimize"] = False
             self.set_list.update_item("auto_optimize", enabled=True, checked=False, sub=self.AUTO_SUB)
-            self.set_out("[ENGELLENDİ] " + ", ".join(str(c) for c in found))
+            self.set_out("[BLOCKED] " + ", ".join(str(c) for c in found))
             self.warn(conflicts.blocking_message(found))
             return
         self.settings["auto_optimize"] = True
         self.set_list.update_item("auto_optimize", enabled=True, checked=True, sub=self.AUTO_SUB)
-        self.set_out("[AYAR] Otomatik hızlandırma AÇIK. Çakışan program bulunamadı.")
+        self.set_out("[SETTING] Automatic speed-up is ON. No conflicting programs found.")
 
     def _toggle_task(self, it, value):
-        if not self.need_admin("Görev Zamanlayıcı"):
+        if not self.need_admin("Task Scheduler"):
             return False
         if value and not self.settings["auto_optimize"]:
-            self.info("Önce «Otomatik PC hızlandırma»yı açın.")
+            self.info("Turn on «Automatic PC speed-up» first.")
             return False
 
         def work():
@@ -1772,7 +1772,7 @@ class App(ctk.CTk):
     def _check_conflicts(self):
         def work():
             found = conflicts.detect()
-            self.set_out("Çakışan program yok. ✓" if not found else "\n".join(f"  • {c}" for c in found))
+            self.set_out("No conflicting programs. ✓" if not found else "\n".join(f"  • {c}" for c in found))
             if found:
                 self.ui(self.warn, conflicts.blocking_message(found))
         self.run_bg(work)
@@ -1783,8 +1783,8 @@ class App(ctk.CTk):
             if res.conflicts:
                 self.ui(self.warn, conflicts.blocking_message(res.conflicts))
             else:
-                self.set_out(f"[OTOMATİK] {res.reason} Uygulanan: {', '.join(res.applied) or 'yok'}")
-        if self.settings["dry_run"] or self.ask("Güvenli iyileştirmeler şimdi otomatik uygulanacak. Devam?"):
+                self.set_out(f"[AUTO] {res.reason} Applied: {', '.join(res.applied) or 'none'}")
+        if self.settings["dry_run"] or self.ask("Safe improvements will now be applied automatically. Continue?"):
             self.run_bg(work)
 
     def _relaunch(self):
@@ -1798,16 +1798,16 @@ class App(ctk.CTk):
                 self.settings["auto_optimize"] = False
                 self.ui(lambda: self.set_list.update_item("auto_optimize", checked=False))
                 self.ui(self.warn, conflicts.blocking_message(res.conflicts) +
-                        "\n\nOtomatik hızlandırma kapatıldı.")
+                        "\n\nAutomatic speed-up has been turned off.")
             elif res.ran:
-                self.set_out(f"[OTOMATİK] Açılışta çalıştı. Uygulanan: {', '.join(res.applied) or 'yok'}")
+                self.set_out(f"[AUTO] Ran at startup. Applied: {', '.join(res.applied) or 'none'}")
         self.run_bg(work)
 
 
 def run_gui(dry_run: bool = False) -> int:
     try:
         import ctypes
-        ctypes.windll.shcore.SetProcessDpiAwareness(2)   # keskin yazilar (yuksek DPI)
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)   # crisp text (high DPI)
     except Exception:
         pass
     ctk.set_default_color_theme("blue")

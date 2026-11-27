@@ -1,7 +1,7 @@
-"""Win11Debloat .reg dosyalarini SALT OKUNUR olarak kayit defteriyle karsilastirir.
+"""Compares Win11Debloat .reg files against the registry, READ-ONLY.
 
-Bir ozelligin zaten uygulanip uygulanmadigini anlamak icin kullanilir.
-Bu modul kayit defterine asla yazmaz (yalnizca winreg.OpenKey/QueryValueEx).
+Used to tell whether a feature is already applied.
+This module never writes to the registry (only winreg.OpenKey/QueryValueEx).
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def _read_value(hive: str, path: str, name: str):
 
 
 def is_applied(reg_path: Path, reader=_read_value) -> Optional[bool]:
-    """True: tum degerler eslesiyor, False: en az biri farkli, None: karsilastirilamadi."""
+    """True: all values match, False: at least one differs, None: nothing could be compared."""
     try:
         values = parse_reg(read_reg_file(reg_path))
     except OSError:

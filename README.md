@@ -1,58 +1,58 @@
 # mrd cleaner
 
-Windows 10/11 için yazdığım küçük bir temizlik ve hızlandırma aracı. Geçici dosyaları siliyor, sisteme bakıp ne yapılabileceğini öneriyor, içinde de [Win11Debloat](https://github.com/Raphire/Win11Debloat) var. En çok dikkat ettiğim şey sistem dosyalarına dokunmaması oldu, o yüzden test tarafı biraz kalabalık.
+A small cleanup and speed-up tool I wrote for Windows 10/11. It clears out temp files, looks at your system and suggests what could be improved, and it ships with [Win11Debloat](https://github.com/Raphire/Win11Debloat) built in. The thing I cared about most was never touching system files, which is why the test side is a bit crowded.
 
-Şu anki sürüm: **0.9.2** (rc)
+Current version: **0.9.2** (rc)
 
-## Neler yapıyor
+## What it does
 
-- Temp klasörleri, çökme dökümleri, hata raporları ve önbellekleri temizliyor. Windows, Program Files ve kullanıcı dosyaları hiçbir zaman silinmiyor.
-- RAM, disk, başlangıç uygulamaları, güç planı ve arka plan servislerine bakıp öneri çıkarıyor. Güvenli olanları tek tuşla uygulayabiliyorsunuz.
-- Otomatik hızlandırma var (Ayarlar'dan açılıyor). Bilgisayarda CCleaner, Razer Cortex gibi başka bir optimizasyon programı varsa çalışmıyor, ikisi birbirini bozmasın diye.
-- Win11Debloat'un 98 ayarı ve 162 uygulaması Türkçe arayüzle geliyor. İsteyen orijinal Win11Debloat penceresini de açabilir.
-- Sisteme bir şey yapmadan önce geri yükleme noktası alıyor, alamazsa hiç başlamıyor. Simülasyon modunda neyin değişeceğini önceden görebilirsiniz.
-- Onarım sekmesinde SFC, DISM ve sistem geri yükleme var.
-- winget ile kurulu uygulamaları güncelleyebiliyor.
-- 5 tema var, seçtiğiniz tema hatırlanıyor.
+- Cleans temp folders, crash dumps, error reports and caches. Windows, Program Files and your own files are never deleted.
+- Looks at RAM, disk, startup apps, the power plan and background services, then suggests changes. The safe ones can be applied with one click.
+- Has an auto speed-up mode (turn it on in Settings). If another optimizer like CCleaner or Razer Cortex is installed, it refuses to run so the two don't fight each other.
+- Gives you Win11Debloat's 98 settings and 162 apps in its own interface. You can still open the original Win11Debloat window if you prefer.
+- Creates a restore point before changing anything on the system, and won't start at all if it can't. Dry-run mode shows what would change first.
+- The Repair tab has SFC, DISM and system restore.
+- Updates installed apps through winget.
+- Comes with 5 themes, and remembers the one you pick.
 
-## Kurulum
+## Setup
 
-Python 3.12 veya üstü lazım (ben 3.15 ile deniyorum). Debloat ve Onarım için yönetici yetkisi, güncellemeler için winget gerekiyor.
+You need Python 3.12 or newer (I test on 3.15). Debloat and Repair need administrator rights, and updates need winget.
 
 ```bash
 git clone https://github.com/mrdarwinjs/mrd-cln.git
 cd mrd-cln
 pip install -r requirements.txt
-python main.py              # arayüz
-python main.py --cli        # komut satırı
-python main.py --dry-run    # simülasyon, hiçbir şey değişmez
+python main.py              # GUI
+python main.py --cli        # command line
+python main.py --dry-run    # dry run, nothing gets changed
 ```
 
-Kurcalamak istemeyen `Windows\run_mrd_cln.bat` dosyasını çalıştırabilir. EXE sürümünde `main.exe --cli` kendi konsolunu açıyor.
+If you don't want to deal with any of that, just run `Windows\run_mrd_cln.bat`. In the EXE build, `main.exe --cli` opens its own console.
 
-## Dallar
+## Branches
 
-- `stable`: denenmiş ve sorunsuz çalışan sürüm. Kullanmak için bunu indirin.
-- `rc`: üzerinde çalıştığım sıradaki sürüm. Yeni şeyler önce buraya geliyor, arada bir şey bozuk olabilir.
+- `stable`: the tested version that works. Download this one if you just want to use it.
+- `rc`: the next version I'm working on. New stuff lands here first, so things may be broken now and then.
 
-## Testler
+## Tests
 
 ```bash
 python -m pytest -v
 ```
 
-Testler gerçek sisteme dokunmuyor: süreç başlatma, dosya silme ve kayıt defterine yazma test sırasında engelli. En son çalışan test, testlerden önce ve sonra sistemin bir görüntüsünü alıp karşılaştırıyor. Kritik Windows dosyalarının SHA-256 özetlerine, yaklaşık 230 kayıt defteri değerine, güç planına ve gerçek `%TEMP%` içine bırakılan bir kanarya dosyasına bakıyor. Bir şey değiştiyse test kırılıyor. Ayrıntılar [doc.md](doc.md) dosyasında.
+The tests don't touch the real system: starting processes, deleting files and writing to the registry are all blocked while they run. The last test takes a snapshot of the system before and after the run and compares the two. It checks SHA-256 hashes of critical Windows files, about 230 registry values, the power plan, and a canary file dropped into the real `%TEMP%`. If anything changed, the test fails. More details in [doc.md](doc.md).
 
-## EXE derleme
+## Building the EXE
 
 ```bash
 python builder.py
 ```
 
-Derlemeden önce bütün testleri çalıştırıyor, biri bile geçmezse derlemiyor. Proje klasöründe `.venv` varsa onu kullanıyor, istemiyorsanız `--no-venv` verin.
+It runs the whole test suite before building and refuses to build if even one test fails. If there's a `.venv` in the project folder it builds with that; pass `--no-venv` if you don't want it to.
 
-## Lisans
+## License
 
-GNU GPL v3.0, bkz. [LICENSE](LICENSE). Program olduğu gibi veriliyor, herhangi bir garantisi yok.
+GNU GPL v3.0, see [LICENSE](LICENSE). The program comes as is, with no warranty.
 
-Win11Debloat Raphire'ın projesi ve MIT lisanslı ([vendor/Win11Debloat/LICENSE](vendor/Win11Debloat/LICENSE)). `vendor/Win11Debloat` altında hiç değiştirilmeden duruyor.
+Win11Debloat is Raphire's project and is MIT licensed ([vendor/Win11Debloat/LICENSE](vendor/Win11Debloat/LICENSE)). It sits unmodified under `vendor/Win11Debloat`.

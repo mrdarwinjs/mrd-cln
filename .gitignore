@@ -20,13 +20,13 @@ var/
 .installed.cfg
 *.egg
 
-# --- Nuitka Derleme Dosyaları ---
-# Nuitka'nın derleme sırasında oluşturduğu C kodları ve geçici dosyalar
+# --- Nuitka build files ---
+# C sources and temporary files Nuitka generates while compiling
 *.build/
 *.dist/
 *.onefile-build/
 
-# Senin .bat dosyasında belirttiğin çıktı klasörü
+# Build output folder (see builder.py)
 derlenmis_program/
 
 curbugs.text
@@ -40,11 +40,11 @@ Thumbs.db
 desktop.ini
 nuitka-crash-report.xml
 nuitka-crash-report
-# --- Proje Özel ---
+# --- Project specific ---
 cleaner_settings.json
 cleaner_pro_config.json
 *.log
-# run_mrd_cln.bat proje icinden calistirilirsa olusan klon
+# Clone created when run_mrd_cln.bat is run from inside the project
 Windows/mrd-cln/
 # --- graphify ---
 graphify-out/

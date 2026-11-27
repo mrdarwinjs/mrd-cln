@@ -1,17 +1,17 @@
-"""Test guvenlik agi.
+"""Test safety net.
 
-1. Testler basladiginda sistemin SALT OKUNUR bir anlik goruntusu alinir
-   (kritik System32 dosyalari + SHA-256, Win11Debloat'un degistirebilecegi
-   tum kayit defteri degerleri, Run anahtarlari, guc plani, gorev).
-   Gercek %TEMP% icine eski tarihli "kanarya" dosyasi birakilir.
-2. Her testte:
-   - Gercek surec baslatma (mrdcln.system._popen, os.startfile) ENGELLENIR,
-   - pytest gecici klasoru DISINDA dosya silme ENGELLENIR,
-   - Kayit defterine yazma ENGELLENIR,
-   - %LOCALAPPDATA% gecici klasore yonlendirilir.
-   Engellenen her girisim kaydedilir ve testi basarisiz yapar.
-3. En son `final` isaretli test anlik goruntuyu yeniden alir ve
-   karsilastirir: sistemde TEK BIR sey degismis olmamali.
+1. When the tests start, a READ-ONLY snapshot of the system is taken
+   (critical System32 files + SHA-256, every registry value Win11Debloat
+   could change, Run keys, power plan, scheduled task).
+   An old-dated "canary" file is dropped into the real %TEMP%.
+2. In every test:
+   - starting real processes (mrdcln.system._popen, os.startfile) is BLOCKED,
+   - deleting files OUTSIDE the pytest temp folder is BLOCKED,
+   - writing to the registry is BLOCKED,
+   - %LOCALAPPDATA% is redirected to a temp folder.
+   Every blocked attempt is recorded and fails the test.
+3. The `final` test runs last, takes the snapshot again and compares:
+   NOT A SINGLE thing on the system may have changed.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ COUNTED_DIRS = [r"System32\drivers", r"System32\WindowsPowerShell\v1.0", r"Fonts
 
 
 # --------------------------------------------------------------------------- #
-# Anlik goruntu (salt okunur)
+# Snapshot (read-only)
 # --------------------------------------------------------------------------- #
 def _sha(path: str) -> str:
     h = hashlib.sha256()
@@ -69,7 +69,7 @@ def _registry_snapshot() -> dict:
             try:
                 snap[key] = repr(regcheck._read_value(v.hive, v.path, v.name))
             except (OSError, KeyError):
-                snap[key] = "<yok>"
+                snap[key] = "<missing>"
     import winreg
     for hive, hname, path in ((winreg.HKEY_CURRENT_USER, "HKCU", r"Software\Microsoft\Windows\CurrentVersion\Run"),
                               (winreg.HKEY_LOCAL_MACHINE, "HKLM", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run")):
@@ -84,7 +84,7 @@ def _registry_snapshot() -> dict:
 
 
 def _readonly_cmd(cmd: list[str]) -> str:
-    # conftest'in kendi SALT OKUNUR sorgulari (uygulama kodu degil)
+    # conftest's own READ-ONLY queries (not app code)
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -106,7 +106,7 @@ def take_snapshot() -> dict:
                 entry["sha256"] = _sha(p)
             snap["files"][rel] = entry
         except OSError as exc:
-            snap["files"][rel] = f"erişilemez:{exc.__class__.__name__}"
+            snap["files"][rel] = f"inaccessible:{exc.__class__.__name__}"
     for rel in COUNTED_DIRS:
         try:
             snap["dirs"][rel] = len(os.listdir(os.path.join(SYSTEM_ROOT, rel)))
@@ -127,17 +127,17 @@ def _canary_dirs() -> list[str]:
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "final: sistem butunluk testi - en son calisir")
-    config.addinivalue_line("markers", "gui: arayuz testi")
+    config.addinivalue_line("markers", "final: system integrity test - always runs last")
+    config.addinivalue_line("markers", "gui: GUI test")
     config._mrd_snapshot = take_snapshot()
     config._mrd_snapshot_time = time.time()
     canaries = []
-    old = time.time() - 90 * 24 * 3600  # 90 gun once: gercek bir temizlik bunu SILERDI
+    old = time.time() - 90 * 24 * 3600  # 90 days ago: a real cleanup WOULD delete this
     for d in _canary_dirs():
         p = os.path.join(d, CANARY_NAME)
         try:
             with open(p, "w", encoding="utf-8") as fh:
-                fh.write("mrd-cln test kanaryasi\n")
+                fh.write("mrd-cln test canary\n")
             os.utime(p, (old, old))
             canaries.append(p)
         except OSError:
@@ -148,21 +148,21 @@ def pytest_configure(config):
 def pytest_unconfigure(config):
     for p in getattr(config, "_mrd_canaries", []):
         try:
-            os.remove(p)  # test guard'i bu noktada aktif degil
+            os.remove(p)  # the test guard is not active at this point
         except OSError:
             pass
 
 
 def pytest_collection_modifyitems(session, config, items):
-    """`final` isaretli testleri her zaman EN SONA tasi."""
+    """Always move `final`-marked tests to the VERY END."""
     items.sort(key=lambda it: 1 if it.get_closest_marker("final") else 0)
 
 
 # --------------------------------------------------------------------------- #
-# Her test icin koruma
+# Per-test protection
 # --------------------------------------------------------------------------- #
 class Blocked(OSError):
-    """Testte engellenen gercek sistem islemi."""
+    """A real system operation blocked during a test."""
 
 
 class Guard:
@@ -170,7 +170,7 @@ class Guard:
         self.base = os.path.normcase(os.path.abspath(str(base)))
         self.violations: list[str] = []
         self.commands: list[list[str]] = []
-        self.fake_runner = None   # fake_commands fixture'i doldurur
+        self.fake_runner = None   # filled in by the fake_commands fixture
 
     def allowed_path(self, p) -> bool:
         p = os.path.normcase(os.path.abspath(os.fspath(p)))
@@ -178,7 +178,7 @@ class Guard:
 
     def block(self, what: str):
         self.violations.append(what)
-        raise Blocked(f"[TEST GÜVENLİĞİ] Engellendi: {what}")
+        raise Blocked(f"[TEST GUARD] Blocked: {what}")
 
 
 @pytest.fixture(autouse=True)
@@ -191,17 +191,17 @@ def system_guard(monkeypatch, tmp_path_factory, tmp_path):
         guard.commands.append(list(cmd))
         if guard.fake_runner is not None:
             return guard.fake_runner(list(cmd), **kw)
-        guard.block("süreç: " + " ".join(map(str, cmd)))
+        guard.block("process: " + " ".join(map(str, cmd)))
 
     monkeypatch.setattr(system, "_popen", fake_popen)
     monkeypatch.setattr(os, "startfile", lambda *a, **k: guard.block(f"os.startfile{a}"), raising=False)
-    monkeypatch.setattr(cleaner, "_empty_recycle_bin", lambda: guard.block("Geri Dönüşüm Kutusu boşaltma"))
+    monkeypatch.setattr(cleaner, "_empty_recycle_bin", lambda: guard.block("emptying the Recycle Bin"))
 
     real_remove, real_unlink, real_rmdir, real_rmtree = os.remove, os.unlink, os.rmdir, shutil.rmtree
 
     def wrap(fn, name):
         def inner(path, *a, **k):
-            # dir_fd'li cagrilar shutil.rmtree'nin ic adimlaridir; dis rmtree cagrisi zaten denetlendi.
+            # calls with dir_fd are shutil.rmtree's inner steps; the outer rmtree call was already checked.
             if k.get("dir_fd") is None and not guard.allowed_path(path):
                 guard.block(f"{name}({path})")
             return fn(path, *a, **k)
@@ -224,7 +224,7 @@ def system_guard(monkeypatch, tmp_path_factory, tmp_path):
 
     yield guard
 
-    assert not guard.violations, "Test gerçek sisteme dokunmaya çalıştı: " + "; ".join(guard.violations)
+    assert not guard.violations, "Test tried to touch the real system: " + "; ".join(guard.violations)
 
 
 class FakeProc:
@@ -245,7 +245,7 @@ class FakeProc:
 
 @pytest.fixture
 def fake_commands(system_guard):
-    """Sahte komut calistirici: {ilk_kelime: (cikti, kod)} eslemesi."""
+    """Fake command runner: a {first_word: (output, code)} mapping."""
     table: dict = {}
 
     def runner(cmd, **kw):

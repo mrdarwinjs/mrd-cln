@@ -1,4 +1,4 @@
-"""Arayuz duman testi: tum sekmeler, temalar ve tuval listeleri hatasiz calisir."""
+"""GUI smoke test: all tabs, themes and canvas lists work without errors."""
 import os
 
 import pytest
@@ -12,17 +12,17 @@ def app(monkeypatch):
         import customtkinter  # noqa: F401
         from mrdcln import glass, gui, maintenance
     except Exception as exc:
-        pytest.skip(f"customtkinter yok: {exc}")
+        pytest.skip(f"customtkinter not available: {exc}")
     monkeypatch.setattr(maintenance, "task_exists", lambda: False)
-    # testte pencere gorunumu degismesin: DWM cagrilari yapilmaz
+    # don't change the window appearance during tests: no DWM calls
     monkeypatch.setattr(glass, "enable", lambda w, *a: False)
     monkeypatch.setattr(glass, "disable", lambda w: None)
     monkeypatch.setattr(glass, "dark_titlebar", lambda *a: None)
     try:
         a = gui.App(dry_run=True)
-    except Exception as exc:  # ekran yok (CI)
+    except Exception as exc:  # no display (CI)
         if "display" in str(exc).lower():
-            pytest.skip("ekran yok")
+            pytest.skip("no display")
         raise
     a.withdraw()
     a.update()
@@ -36,7 +36,7 @@ class Ev:
 
 
 def click_item(lst, key):
-    """Bir CanvasList satirina gercek tiklama olayi gonderir."""
+    """Sends a real click event to a CanvasList row."""
     lst.render()
     for y0, y1, it, box in lst.rows:
         if it.key == key:
@@ -97,7 +97,7 @@ def test_debloat_radio_group_exclusive(app):
 
 
 def test_click_toggles_checkbox(app):
-    app.switch_tab("Temizlik")
+    app.switch_tab("Cleanup")
     app.update()
     key = app.clean_list.items[0].key
     before = app.clean_list.get(key).checked
@@ -130,17 +130,17 @@ def test_auto_switch_blocked_by_conflict(app, monkeypatch):
     from mrdcln import conflicts, gui
     shown = []
     monkeypatch.setattr(gui.messagebox, "showwarning", lambda *a, **k: shown.append(a))
-    app._finish_toggle_auto([conflicts.Conflict("CCleaner", "kurulu", "CCleaner")])
+    app._finish_toggle_auto([conflicts.Conflict("CCleaner", "installed", "CCleaner")])
     assert app.set_list.get("auto_optimize").checked is False
     assert app.settings["auto_optimize"] is False
     assert shown and "CCleaner" in shown[0][1]
 
 
 def test_auto_switch_click_does_not_enable_immediately(app, monkeypatch):
-    """Anahtara tiklamak, cakisma denetimi bitmeden otomatik modu ACMAZ."""
+    """Clicking the switch does NOT turn on automatic mode before the conflict check finishes."""
     from mrdcln import conflicts
-    monkeypatch.setattr(conflicts, "detect", lambda: [conflicts.Conflict("Razer Cortex", "çalışıyor", "x")])
-    app.switch_tab("Ayarlar")
+    monkeypatch.setattr(conflicts, "detect", lambda: [conflicts.Conflict("Razer Cortex", "running", "x")])
+    app.switch_tab("Settings")
     app.update()
     click_item(app.set_list, "auto_optimize")
     assert app.set_list.get("auto_optimize").checked is False
@@ -154,11 +154,11 @@ def test_auto_switch_allowed_without_conflict(app):
 
 
 def test_theme_radio_and_glass_toggle_persist(app):
-    app.switch_tab("Tema")
+    app.switch_tab("Theme")
     app.update()
-    app._pick_theme("Mor")                                  # tema onizleme kartina tiklama
-    assert app.settings["theme"] == "Mor" and app.theme_name == "Mor"
-    if app.theme_list.get("glass").enabled:                 # cam desteklenmeyen sistemde anahtar kapali
+    app._pick_theme("Purple")                               # click on a theme preview card
+    assert app.settings["theme"] == "Purple" and app.theme_name == "Purple"
+    if app.theme_list.get("glass").enabled:                 # switch is disabled where glass isn't supported
         click_item(app.theme_list, "glass")
         assert app.settings["glass"] is False
     app._toggle_glass(None, False)
@@ -166,16 +166,20 @@ def test_theme_radio_and_glass_toggle_persist(app):
 
 
 def test_settings_saved_to_temp_localappdata(app):
-    app._set_theme("Okyanus")
+    app._set_theme("Ocean")
     path = app.settings.path
     assert str(path).startswith(os.environ["LOCALAPPDATA"])
     assert path.exists()
 
 
-def test_turkish_uppercase():
-    from mrdcln.widgets import tr_upper
-    assert tr_upper("Otomatik hızlandırma") == "OTOMATİK HIZLANDIRMA"
-    assert tr_upper("Güvenlik") == "GÜVENLİK"
+def test_headers_are_plain_uppercase(app):
+    app.switch_tab("Settings")
+    app.update()
+    lst = app.set_list
+    lst.render()
+    texts = [lst.canvas.itemcget(i, "text") for i in lst.canvas.find_all()
+             if lst.canvas.type(i) == "text"]
+    assert "AUTOMATIC SPEED-UP" in texts and "SAFETY" in texts
 
 
 def _fake_check(*ids):
@@ -185,19 +189,19 @@ def _fake_check(*ids):
 
 
 def test_updates_page_lists_packages_with_versions(app):
-    app.switch_tab("Güncellemeler")
+    app.switch_tab("Updates")
     app._upd_render(_fake_check("Git.Git", "Mozilla.Firefox", "Vendor.Long…"))
     app.update()
     pkgs = app._upd_packages()
     assert [p.key for p in pkgs] == ["pkg:Git.Git", "pkg:Mozilla.Firefox", "pkg:Vendor.Long…"]
     assert pkgs[0].right == "1.0  →  2.0" and pkgs[0].checked
-    assert not pkgs[2].enabled and not pkgs[2].checked          # kisaltilmis kimlik secilemez
+    assert not pkgs[2].enabled and not pkgs[2].checked          # truncated IDs can't be selected
     assert app.upd_count.cget("text") == "3"
-    assert app.upd_btn_update.cget("text") == "Seçilenleri güncelle (2)"
+    assert app.upd_btn_update.cget("text") == "Update selected (2)"
 
 
 def test_updates_toggle_all_and_click(app):
-    app.switch_tab("Güncellemeler")
+    app.switch_tab("Updates")
     app._upd_render(_fake_check("A.A", "B.B"))
     app.update()
     app._upd_toggle_all()
@@ -205,16 +209,16 @@ def test_updates_toggle_all_and_click(app):
     assert app.upd_btn_update.cget("state") == "disabled"
     click_item(app.upd_list, "pkg:A.A")
     assert app.upd_list.get("pkg:A.A").checked
-    assert app.upd_btn_update.cget("text") == "Seçilenleri güncelle (1)"
+    assert app.upd_btn_update.cget("text") == "Update selected (1)"
 
 
 def test_updates_empty_and_error_states(app):
     from mrdcln import maintenance
-    app.switch_tab("Güncellemeler")
+    app.switch_tab("Updates")
     app._upd_render(maintenance.UpdateCheck([], True))
-    assert app.upd_title.cget("text") == "Her şey güncel"
-    app._upd_render(maintenance.UpdateCheck([], False, "winget bulunamadı."))
-    assert app.upd_title.cget("text") == "Denetlenemedi"
+    assert app.upd_title.cget("text") == "Everything is up to date"
+    app._upd_render(maintenance.UpdateCheck([], False, "winget not found."))
+    assert app.upd_title.cget("text") == "Couldn't check"
     assert app.upd_list.items[0].tone == "warn"
 
 
@@ -222,14 +226,14 @@ def test_updates_dry_run_does_not_run_winget(app, monkeypatch):
     from mrdcln import maintenance
     called = []
     monkeypatch.setattr(maintenance, "upgrade_one", lambda *a: called.append(a) or 0)
-    app.switch_tab("Güncellemeler")
+    app.switch_tab("Updates")
     app._upd_render(_fake_check("A.A"))
     app._upd_selected()
-    assert called == [] and "simülasyon" in app.upd_list.get("pkg:A.A").right
+    assert called == [] and "dry run" in app.upd_list.get("pkg:A.A").right
 
 
 def test_updates_progress_bar_hidden_when_idle(app):
-    app.switch_tab("Güncellemeler")
+    app.switch_tab("Updates")
     app._upd_progress(0.5)
     app.update()
     assert app.upd_bar.grid_info()
@@ -240,24 +244,24 @@ def test_updates_progress_bar_hidden_when_idle(app):
 
 
 def test_switch_tab_raises_page_without_unmapping(app):
-    """Sekme degisiminde sayfalar gizlenmez (titreme/saydam yanip sonme olmaz); secilen one gelir."""
+    """Switching tabs doesn't hide pages (no flicker/transparent blinking); the selected one is raised."""
     visited = []
-    for name in ("Debloat", "Güncellemeler", "Temizlik"):
+    for name in ("Debloat", "Updates", "Cleanup"):
         app.switch_tab(name)
         app.update()
         visited.append(name)
         assert all(app.frames[n].grid_info() for n in visited)
-        stack = list(app.tk.call("winfo", "children", app.content._w))   # alttan uste yigin sirasi
+        stack = list(app.tk.call("winfo", "children", app.content._w))   # stacking order, bottom to top
         assert str(app.frames[name]) == stack[-1]
 
 
 def test_settings_choice_saves_value(app):
-    app.switch_tab("Ayarlar")
+    app.switch_tab("Settings")
     app.update()
-    app.set_list.choose("auto_interval_hours", "Haftada bir", 168)
+    app.set_list.choose("auto_interval_hours", "Once a week", 168)
     assert app.settings["auto_interval_hours"] == 168
-    assert app.set_list.get("auto_interval_hours").right == "Haftada bir"
-    app.set_list.choose("min_file_age_hours", "6 saatten eski", 6)
+    assert app.set_list.get("auto_interval_hours").right == "Once a week"
+    app.set_list.choose("min_file_age_hours", "Older than 6 hours", 6)
     assert app.settings["min_file_age_hours"] == 6
 
 
@@ -266,9 +270,9 @@ def test_footer_shows_privilege_and_simulation(app):
     app.update()
     assert app.badge_dry.winfo_manager() == "pack"          # fixture dry_run=True
     if app.is_admin:
-        assert "Yönetici" in app.badge_admin.cget("text") and not app.admin_link.winfo_manager()
+        assert "Administrator" in app.badge_admin.cget("text") and not app.admin_link.winfo_manager()
     else:
-        assert "Standart" in app.badge_admin.cget("text") and app.admin_link.winfo_manager() == "pack"
+        assert "Standard" in app.badge_admin.cget("text") and app.admin_link.winfo_manager() == "pack"
     app.settings.data["dry_run"] = False
     app._paint_footer()
     assert not app.badge_dry.winfo_manager()
@@ -276,7 +280,7 @@ def test_footer_shows_privilege_and_simulation(app):
 
 def test_status_pulse_stops_when_idle(app):
     app.busy = True
-    app._set_status("Çalışıyor…")
+    app._set_status("Working…")
     assert app._pulse_job
     app.busy = False
     app._pulse()
@@ -285,11 +289,11 @@ def test_status_pulse_stops_when_idle(app):
 
 
 def test_clean_summary_and_freed_rows(app):
-    """Temizlik: ozet secili alanlarin toplamini gosterir; temizlik sonrasi acilan yer yesil yazilir."""
+    """Cleanup: the summary shows the total of selected areas; space freed after cleanup is shown in green."""
     from mrdcln import cleaner
     MB = 1024 * 1024
     t0, t1 = cleaner.TARGETS[0], cleaner.TARGETS[1]
-    app.switch_tab("Temizlik")
+    app.switch_tab("Cleanup")
     for it in app.clean_list.items:
         it.checked = it.key in (t0.id, t1.id)
     app._show_sizes([cleaner.ScanResult(t0, 5, 300 * MB, True), cleaner.ScanResult(t1, 5, 100 * MB, True)])
@@ -297,12 +301,12 @@ def test_clean_summary_and_freed_rows(app):
     app._show_sizes([cleaner.ScanResult(t0, 1, 50 * MB, True), cleaner.ScanResult(t1, 5, 100 * MB, True)],
                     before={t0.id: 300 * MB, t1.id: 100 * MB})
     row = app.clean_list.get(t0.id)
-    assert row.tone == "good" and "temizlendi" in row.right and cleaner.human_size(250 * MB) in row.right
+    assert row.tone == "good" and "cleaned" in row.right and cleaner.human_size(250 * MB) in row.right
     assert app.clean_list.get(t1.id).tone != "good"
 
 
 def test_clean_toggle_all_saves_selection(app):
-    app.switch_tab("Temizlik")
+    app.switch_tab("Cleanup")
     app._clean_toggle_all()
     first = all(i.checked for i in app.clean_list.items)
     app._clean_toggle_all()
@@ -313,37 +317,37 @@ def test_clean_toggle_all_saves_selection(app):
 def test_speed_render_groups_tiles_and_score(app):
     from mrdcln import optimizer
     S = optimizer.Suggestion
-    suggs = [S("a", "A", "", "Yüksek", "clean", True), S("b", "B", "", "Orta", None),
-             S("c", "C", "", "Düşük", "power_balanced", True)]
+    suggs = [S("a", "A", "", "High", "clean", True), S("b", "B", "", "Medium", None),
+             S("c", "C", "", "Low", "power_balanced", True)]
     snap = optimizer.Snapshot(ram_total=8 * 1024 ** 3, ram_used_pct=91, disk_total=100, disk_free=50,
                               startup_count=3, uptime_hours=5)
-    app.switch_tab("Hızlandır")
+    app.switch_tab("Speed up")
     app._render_suggestions(snap, suggs, [])
     keys = [i.key for i in app.sugg_list.items]
-    assert keys == ["hdr_Yüksek", "s0", "hdr_Orta", "s1", "hdr_Düşük", "s2"]
-    assert app.speed_score.cget("text") == str(100 - 25 - 4)          # bilgi onerisi (action yok) puan dusurmez
+    assert keys == ["hdr_High", "s0", "hdr_Medium", "s1", "hdr_Low", "s2"]
+    assert app.speed_score.cget("text") == str(100 - 25 - 4)          # an info suggestion (no action) doesn't lower the score
     assert app.speed_tiles["ram"][0].cget("text") == "%91"
     assert app.speed_tiles["ram"][0].cget("text_color") == app.pal["warn"]
     app._speed_mark_applied({id(suggs[0]): True, id(suggs[2]): False})
-    assert app.sugg_list.get("s0").right == "simülasyon"               # fixture dry_run=True
+    assert app.sugg_list.get("s0").right == "dry run"                  # fixture dry_run=True
     assert app.sugg_list.get("s2").tone == "warn"
 
 
 def test_theme_cards_mark_selection_and_follow_theme(app):
-    app.switch_tab("Tema")
+    app.switch_tab("Theme")
     app.update()
     assert set(app._theme_cards) == set(__import__("mrdcln.gui", fromlist=["THEMES"]).THEMES)
     app._pick_theme("Cyber")
     cards = app._theme_cards
-    assert cards["Cyber"]["mark"].cget("text") == "✓ Seçili"
+    assert cards["Cyber"]["mark"].cget("text") == "✓ Selected"
     assert cards["Cyber"]["card"].cget("border_color") == app.pal["accent"]
-    assert cards["Mor"]["mark"].cget("text") == ""
-    app.apply_theme("Okyanus")                               # dogrudan tema degisimi de kartlari yeniler
-    assert cards["Okyanus"]["mark"].cget("text") == "✓ Seçili"
+    assert cards["Purple"]["mark"].cget("text") == ""
+    app.apply_theme("Ocean")                                 # a direct theme change refreshes the cards too
+    assert cards["Ocean"]["mark"].cget("text") == "✓ Selected"
 
 
 def test_canvaslist_hover_moves_highlight_without_rerender(app):
-    app.switch_tab("Ayarlar")
+    app.switch_tab("Settings")
     app.update()
     lst = app.set_list
     lst.render()
@@ -354,13 +358,13 @@ def test_canvaslist_hover_moves_highlight_without_rerender(app):
     act = next(it for it in lst.items if it.kind == "action")
     lst._set_hover(tog)
     assert lst.canvas.itemcget(lst._hl, "state") == "normal"
-    lst._set_hover(act)                                      # aksiyon dugmesi hover rengine gecer
+    lst._set_hover(act)                                      # the action button switches to its hover color
     shape, normal, hover = lst._shapes[act.key]
     assert lst.canvas.itemcget(shape, "fill") == hover
     lst._set_hover(None)
     assert lst.canvas.itemcget(lst._hl, "state") == "hidden"
     assert lst.canvas.itemcget(shape, "fill") == normal
-    assert calls == []                                       # hover tum listeyi yeniden cizmez
+    assert calls == []                                       # hover doesn't redraw the whole list
     lst.render = orig
 
 
@@ -378,22 +382,22 @@ def test_debloat_summary_and_category_counts(app):
     assert app.db_count.cget("text") == str(len(feats) + len(apps))
     assert app.db_btn_apply.cget("state") == "normal"
     counts = sum(int(it.right) for it in app.db_nav.items if it.key.startswith("nav:") and it.right)
-    assert counts == len(feats)                      # kategori sayaclari secimle tutarli
+    assert counts == len(feats)                      # category counters match the selection
     app._db_show("__apps__")
     assert app.db_nav.get("nav:__apps__").checked
 
 
 def test_repair_status_card_shows_result(app):
-    app.switch_tab("Onarım")
-    assert app._rep_start("sfc", "SFC taraması")
-    assert app.rep_bar.grid_info() and "çalışıyor" in app.rep_list.get("sfc").right
-    app._rep_result("sfc", "SFC taraması", False, "✖ Çıkış kodu 2.")
+    app.switch_tab("Repair")
+    assert app._rep_start("sfc", "SFC scan")
+    assert app.rep_bar.grid_info() and "running" in app.rep_list.get("sfc").right
+    app._rep_result("sfc", "SFC scan", False, "✖ Exit code 2.")
     assert not app.rep_bar.grid_info()
-    assert app.rep_list.get("sfc").tone == "warn" and "başarısız" in app.rep_title.cget("text")
+    assert app.rep_list.get("sfc").tone == "warn" and "failed" in app.rep_title.cget("text")
 
 
 def wait_idle(app, timeout=5.0):
-    """run_bg isinin ve bitis geri cagrisinin (UI kuyrugu) tamamlanmasini bekler."""
+    """Waits for the run_bg job and its done callback (UI queue) to finish."""
     import time
     end = time.monotonic() + timeout
     while time.monotonic() < end:
@@ -402,7 +406,7 @@ def wait_idle(app, timeout=5.0):
             app.update()
             return
         time.sleep(0.02)
-    raise TimeoutError("arka plan isi bitmedi")
+    raise TimeoutError("background job did not finish")
 
 
 def test_run_bg_reenables_debloat_apply(app):
@@ -424,30 +428,30 @@ def test_scan_clean_analyze_errors_reset_summary(app, monkeypatch):
     monkeypatch.setattr(cleaner, "scan", boom)
     monkeypatch.setattr(cleaner, "clean", boom)
     monkeypatch.setattr(optimizer, "collect_snapshot", boom)
-    app.switch_tab("Temizlik")
+    app.switch_tab("Cleanup")
     app.do_scan()
     wait_idle(app)
-    assert app.clean_title.cget("text") == "Tarama tamamlanamadı"
+    assert app.clean_title.cget("text") == "Scan failed"
     for it in app.clean_list.items:
         it.checked = it.key == cleaner.TARGETS[0].id
     app.do_clean()
     wait_idle(app)
-    assert app.clean_title.cget("text") == "Temizlik tamamlanamadı"
+    assert app.clean_title.cget("text") == "Cleanup failed"
     app.do_analyze()
     wait_idle(app)
-    assert app.speed_title.cget("text") == "Analiz tamamlanamadı"
-    assert "inceleniyor" not in app.speed_summary.cget("text")
+    assert app.speed_title.cget("text") == "Analysis failed"
+    assert "Checking" not in app.speed_summary.cget("text")
 
 
 def test_clean_freed_marks_only_cleaned_targets(app):
     from mrdcln import cleaner
     MB = 1024 * 1024
     t0, t1 = cleaner.TARGETS[0], cleaner.TARGETS[1]
-    app.switch_tab("Temizlik")
+    app.switch_tab("Cleanup")
     app._show_sizes([cleaner.ScanResult(t0, 1, 50 * MB, True), cleaner.ScanResult(t1, 1, 10 * MB, True)],
                     before={t0.id: 300 * MB, t1.id: 100 * MB}, cleaned={t0.id})
     assert app.clean_list.get(t0.id).tone == "good"
-    assert "temizlendi" not in app.clean_list.get(t1.id).right
+    assert "cleaned" not in app.clean_list.get(t1.id).right
 
 
 def test_debloat_run_exception_shows_rc_text(app, monkeypatch):
@@ -469,10 +473,10 @@ def test_debloat_run_exception_shows_rc_text(app, monkeypatch):
 def test_apply_safe_skips_already_applied(app, monkeypatch):
     from mrdcln import optimizer
     S = optimizer.Suggestion
-    suggs = [S("a", "A", "", "Yüksek", "clean", True), S("c", "C", "", "Düşük", "power_balanced", True)]
+    suggs = [S("a", "A", "", "High", "clean", True), S("c", "C", "", "Low", "power_balanced", True)]
     snap = optimizer.Snapshot(ram_total=8 * 1024 ** 3, ram_used_pct=50, disk_total=100, disk_free=50,
                               startup_count=3, uptime_hours=5)
-    app.switch_tab("Hızlandır")
+    app.switch_tab("Speed up")
     app._render_suggestions(snap, suggs, [])
     app.settings["dry_run"] = False
     try:
@@ -483,6 +487,6 @@ def test_apply_safe_skips_already_applied(app, monkeypatch):
     monkeypatch.setattr(app, "do_apply", lambda ss: got.append(list(ss)))
     app.do_apply_safe()
     assert got == [[suggs[1]]]
-    app._render_suggestions(snap, suggs, [])          # yeniden analiz: takip sifirlanir
+    app._render_suggestions(snap, suggs, [])          # re-analysis: tracking is reset
     app.do_apply_safe()
     assert got[-1] == suggs

@@ -1,25 +1,25 @@
-# 📝 mrd cleaner - Yapılacaklar
+# 📝 mrd cleaner - To Do
 
-### ✅ Tamamlandı (v0.9.1)
-- [x] Gerçek temizlik motoru (sahte "sleep" yerine), sistem dosyası koruma katmanı
-- [x] Win11Debloat entegrasyonu (birebir kopya + Türkçe arayüz)
-- [x] PC hızlandırma önerileri ve otomatik hızlandırma (çakışan program denetimiyle)
-- [x] Zamanlanmış görev (Görev Zamanlayıcı, oturum açılışı)
-- [x] Log yönetimi (`%LOCALAPPDATA%\mrd-cln\logs`)
-- [x] Temizlik sonunda silinen toplam boyut raporu
-- [x] winget zaman aşımı mekanizması
-- [x] Onarım sekmesi (SFC / DISM / geri yükleme noktası)
-- [x] Tema seçiminin kaydedilmesi
-- [x] Güvenlik test paketi + son test olarak sistem bütünlük denetimi
+### ✅ Done (v0.9.1)
+- [x] Real cleanup engine (instead of a fake "sleep"), system file protection layer
+- [x] Win11Debloat integration (verbatim copy + Turkish UI)
+- [x] PC speed-up suggestions and automatic speed-up (with conflicting program check)
+- [x] Scheduled task (Task Scheduler, at sign-in)
+- [x] Log management (`%LOCALAPPDATA%\mrd-cln\logs`)
+- [x] Report of total size deleted at the end of cleanup
+- [x] winget timeout mechanism
+- [x] Repair tab (SFC / DISM / restore point)
+- [x] Saving the theme choice
+- [x] Safety test suite + system integrity check as the final test
 
-### 🟡 Sıradakiler
-- [ ] Güç planını önceki haline döndüren "Geri al" düğmesi (`previous_power_scheme` zaten kaydediliyor)
-- [ ] Debloat sekmesinde zaten uygulanmış ayarları işaretleme (`regcheck.is_applied`)
-- [ ] Tarayıcı önbellekleri (tarayıcı kapalıyken)
-- [ ] Başlangıç uygulamalarını uygulama içinden yönetme
-- [ ] Çok dil desteği (Win11Debloat'un 13 dil dosyası hazır)
+### 🟡 Next up
+- [ ] "Undo" button that restores the previous power plan (`previous_power_scheme` is already saved)
+- [ ] Mark already-applied settings in the Debloat tab (`regcheck.is_applied`)
+- [ ] Browser caches (while the browser is closed)
+- [ ] Manage startup apps from inside the app
+- [ ] Multi-language support (Win11Debloat's 13 language files are ready)
 
-### 🔴 Yüksek öncelik
-- [ ] Auto-updater (GitHub sürümleri)
-- [ ] Win11Debloat upstream güncellemesini otomatik denetleyen araç
-- [ ] Win11Debloat'un kendi Pester testlerini CI'da çalıştırma
+### 🔴 High priority
+- [ ] Auto-updater (GitHub releases)
+- [ ] Tool that automatically checks for Win11Debloat upstream updates
+- [ ] Run Win11Debloat's own Pester tests in CI

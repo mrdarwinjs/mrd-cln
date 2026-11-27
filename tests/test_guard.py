@@ -1,4 +1,4 @@
-"""Test guvenlik aginin kendisini dogrular (engelleme gercekten calisiyor mu?)."""
+"""Verifies the test safety net itself (does blocking actually work?)."""
 import os
 import shutil
 import subprocess
@@ -13,7 +13,7 @@ def _expect_block(guard, fn):
     with pytest.raises(Blocked):
         fn()
     assert guard.violations
-    guard.violations.clear()   # beklenen ihlal: testi basarisiz saymasin
+    guard.violations.clear()   # expected violation: don't fail the test
 
 
 def test_blocks_deletion_outside_tmp(system_guard):
@@ -37,7 +37,7 @@ def test_blocks_real_processes(system_guard):
         system._popen(["cmd", "/c", "echo"], stdin=subprocess.DEVNULL)
     system_guard.violations.clear()
     res = system.run(["powercfg", "/setactive", "x"])
-    assert res.returncode == -1 and "Engellendi" in res.stdout
+    assert res.returncode == -1 and "Blocked" in res.stdout
     system_guard.violations.clear()
 
 

@@ -1,15 +1,15 @@
-"""mrd-cln EXE derleyici (Nuitka).
+"""mrd-cln EXE builder (Nuitka).
 
-    python builder.py            # testleri calistirir, gecerse derler
-    python builder.py --no-test  # testsiz derle (onerilmez)
-    python builder.py --no-venv  # .venv yerine o anki Python'u kullan
-    python builder.py --verbose  # komut ciktilarini canli akit (eski gorunum)
-    python builder.py --no-cache # onbellek tutma (Nuitka derleme klasorunu sonunda siler)
+    python builder.py            # runs the tests, builds if they pass
+    python builder.py --no-test  # build without tests (not recommended)
+    python builder.py --no-venv  # use the current Python instead of .venv
+    python builder.py --verbose  # stream command output live (old look)
+    python builder.py --no-cache # keep no cache (deletes the Nuitka build folder at the end)
 
-Ilk derleme birkac dakika surer; sonrakiler derlenmis_program/main.build
-onbellegini kullanir ve cok daha hizlidir.
+The first build takes a few minutes; later builds reuse the
+derlenmis_program/main.build cache and are much faster.
 
-Tum komut ciktilari derlenmis_program/build.log dosyasina yazilir.
+All command output is written to derlenmis_program/build.log.
 """
 import os
 import re
@@ -27,21 +27,21 @@ EXE_NAME = "main.exe"
 LOG_FILE = os.path.join(DIST_DIR, "build.log")
 BUILD_CACHE = os.path.join(DIST_DIR, "main.build")
 NUITKA_REQ = "nuitka>=4.3,<5"
-# customtkinter PIL'i istege bagli ice aktarir; uygulama CTkImage kullanmaz.
+# customtkinter imports PIL optionally; the app does not use CTkImage.
 NOFOLLOW = ["PIL"]
 
-# Nuitka'nin sessiz kaldigi uzun asamalar icin anlasilir aciklama
+# Readable descriptions for the long stages where Nuitka prints nothing
 NUITKA_STAGES = [
-    ("Starting Python compilation", "Python kodu analiz ediliyor"),
-    ("Completed Python level", "Python seviyesi tamam"),
-    ("Generating source code", "C kaynak kodu üretiliyor"),
-    ("data composer", "sabitler hazırlanıyor"),
-    ("Running C compilation", "C derleniyor (en uzun aşama)"),
-    ("Backend C linking", "bağlanıyor (ilerleme bilgisi yok, bekleyin)"),
-    ("Creating single file", "tek dosya paketleniyor"),
-    ("payload compression", "sıkıştırılıyor"),
-    ("Onefile C linking", "önyükleyici bağlanıyor"),
-    ("Successfully created", "bitti"),
+    ("Starting Python compilation", "analyzing Python code"),
+    ("Completed Python level", "Python level done"),
+    ("Generating source code", "generating C source"),
+    ("data composer", "preparing constants"),
+    ("Running C compilation", "compiling C (longest stage)"),
+    ("Backend C linking", "linking (no progress info, please wait)"),
+    ("Creating single file", "packing single file"),
+    ("payload compression", "compressing"),
+    ("Onefile C linking", "linking bootstrap"),
+    ("Successfully created", "done"),
 ]
 
 
@@ -60,7 +60,7 @@ def _enable_ansi() -> bool:
         mode = ctypes.c_uint32()
         if not k32.GetConsoleMode(handle, ctypes.byref(mode)):
             return False
-        return bool(k32.SetConsoleMode(handle, mode.value | 0x0004))  # VT isleme
+        return bool(k32.SetConsoleMode(handle, mode.value | 0x0004))  # VT processing
     except Exception:
         return False
 
@@ -86,7 +86,7 @@ def width() -> int:
 
 
 def fmt_time(sec: float) -> str:
-    return f"{sec:4.1f}s" if sec < 60 else f"{int(sec // 60)}dk {int(sec % 60):02d}s"
+    return f"{sec:4.1f}s" if sec < 60 else f"{int(sec // 60)}m {int(sec % 60):02d}s"
 
 
 def fmt_size(n: int) -> str:
@@ -103,8 +103,8 @@ def shorten(text: str, n: int) -> str:
 
 def banner(version: str) -> None:
     w = min(width(), 64)
-    venv = ".venv" if ".venv" in sys.executable else "sistem Python'u"
-    lines = [bold(f"mrd cleaner · EXE derleyici  v{version}"),
+    venv = ".venv" if ".venv" in sys.executable else "system Python"
+    lines = [bold(f"mrd cleaner · EXE builder  v{version}"),
              dim(f"Python {sys.version.split()[0]} ({venv})  ·  Nuitka onefile")]
     print()
     print(cyan("╭" + "─" * (w - 2) + "╮"))
@@ -116,7 +116,7 @@ def banner(version: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Adim calistirici
+# Step runner
 # --------------------------------------------------------------------------- #
 class StepFailed(Exception):
     pass
@@ -126,7 +126,7 @@ class Builder:
     def __init__(self, total: int, verbose: bool):
         self.total, self.verbose, self.index = total, verbose, 0
         self.started = time.monotonic()
-        self.results = []          # (baslik, sure, ayrinti)
+        self.results = []          # (title, duration, detail)
         os.makedirs(DIST_DIR, exist_ok=True)
         self.log = open(LOG_FILE, "w", encoding="utf-8")
 
@@ -137,7 +137,7 @@ class Builder:
         return dim(f"[{self.index}/{self.total}]")
 
     def run(self, title: str, cmd: list, summarize=None, stages=None) -> list:
-        """Komutu calistirir; canli tek satir gosterir. Basarisizsa StepFailed."""
+        """Runs the command, showing a single live line. Raises StepFailed on failure."""
         self.index += 1
         self.log.write(f"\n===== [{self.index}/{self.total}] {title}\n> {' '.join(cmd)}\n")
         self.log.flush()
@@ -184,13 +184,13 @@ class Builder:
             rc = proc.wait()
         except KeyboardInterrupt:
             proc.terminate()
-            self._line(FAIL, title, time.monotonic() - t0, yellow("iptal edildi"))
+            self._line(FAIL, title, time.monotonic() - t0, yellow("cancelled"))
             raise
         dur = time.monotonic() - t0
         self.log.flush()
 
         if rc != 0:
-            self._line(FAIL, title, dur, red(f"çıkış kodu {rc}"))
+            self._line(FAIL, title, dur, red(f"exit code {rc}"))
             lines = [ln for ln in tail if ln.strip()][-20:]
             if lines and not self.verbose:
                 print()
@@ -218,7 +218,7 @@ class Builder:
 
 
 # --------------------------------------------------------------------------- #
-# Ozetleyiciler
+# Summarizers
 # --------------------------------------------------------------------------- #
 def sum_pytest(lines):
     for ln in reversed(lines):
@@ -229,7 +229,7 @@ def sum_pytest(lines):
 
 
 def sum_vendor(lines):
-    return dim("upstream ile birebir")
+    return dim("identical to upstream")
 
 
 def nuitka_version() -> str:
@@ -246,12 +246,12 @@ def nuitka_cmd(keep_cache: bool = True) -> list:
         sys.executable, "-m", "nuitka", "--onefile",
         "--windows-console-mode=disable", "--enable-plugin=tk-inter",
         "--windows-uac-admin",
-        "--lto=no",                       # baglama asamasini cok hizlandirir
+        "--lto=no",                       # makes the link stage much faster
         *(f"--nofollow-import-to={m}" for m in NOFOLLOW),
         "--include-package=mrdcln",
         "--include-data-dir=vendor=vendor",
         "--include-data-dir=appicon=appicon",
-        f"--output-dir={DIST_DIR}", "--assume-yes-for-downloads",   # main.build onbellek olarak kalir
+        f"--output-dir={DIST_DIR}", "--assume-yes-for-downloads",   # main.build stays as a cache
     ]
     if not keep_cache:
         cmd.append("--remove-output")
@@ -274,40 +274,40 @@ def read_version() -> str:
 def build(skip_tests=False, verbose=False, keep_cache=True) -> int:
     banner(read_version())
     if not os.path.isdir(BUILD_CACHE):
-        print(f"  {dim('İlk derleme: birkaç dakika sürebilir, sonrakiler önbellekle hızlanır.')}")
+        print(f"  {dim('First build: may take a few minutes, later builds are faster thanks to the cache.')}")
         print()
     if "WindowsApps" in sys.executable:
-        print(f"  {WARN} {yellow('Microsoft Store Python’u Nuitka’da “Access Denied” verebilir; python.org sürümünü kullanın.')}\n")
+        print(f"  {WARN} {yellow('Microsoft Store Python may give “Access Denied” with Nuitka; use the python.org build.')}\n")
 
     b = Builder(total=4, verbose=verbose)
     exe = os.path.join(DIST_DIR, EXE_NAME)
     try:
-        b.run("Bağımlılıklar", [sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+        b.run("Dependencies", [sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
                                 "-r", "requirements.txt", NUITKA_REQ],
               summarize=lambda _: dim(f"Nuitka {nuitka_version()}".strip()))
         if skip_tests:
-            b.skip("Güvenlik testleri", "--no-test ile atlandı")
+            b.skip("Safety tests", "skipped with --no-test")
         else:
-            b.run("Güvenlik testleri", [sys.executable, "-m", "pytest", "-q", "--color=no"], summarize=sum_pytest)
-        b.run("Win11Debloat doğrulaması", [sys.executable, os.path.join("tools", "vendor_manifest.py"), "check"],
+            b.run("Safety tests", [sys.executable, "-m", "pytest", "-q", "--color=no"], summarize=sum_pytest)
+        b.run("Win11Debloat verification", [sys.executable, os.path.join("tools", "vendor_manifest.py"), "check"],
               summarize=sum_vendor)
-        b.run("Nuitka derlemesi", nuitka_cmd(keep_cache), stages=NUITKA_STAGES,
+        b.run("Nuitka build", nuitka_cmd(keep_cache), stages=NUITKA_STAGES,
               summarize=lambda _: dim(fmt_size(os.path.getsize(exe))) if os.path.exists(exe) else "")
     except StepFailed as exc:
         print()
-        print(f"  {FAIL} {bold(red(str(exc) + ' başarısız'))}, derleme durduruldu.")
-        print(f"    {dim('Tam çıktı:')} {os.path.abspath(LOG_FILE)}")
+        print(f"  {FAIL} {bold(red(str(exc) + ' failed'))}, build stopped.")
+        print(f"    {dim('Full output:')} {os.path.abspath(LOG_FILE)}")
         print()
         return 1
     except KeyboardInterrupt:
-        print(f"\n  {WARN} Kullanıcı tarafından iptal edildi.\n")
+        print(f"\n  {WARN} Cancelled by user.\n")
         return 130
     finally:
         b.close()
 
     total = fmt_time(time.monotonic() - b.started)
     print()
-    print(f"  {bold(green('Derleme tamam'))}  {dim('·')} {total}")
+    print(f"  {bold(green('Build complete'))}  {dim('·')} {total}")
     print(f"    {dim('EXE:')} {bold(os.path.abspath(exe))}")
     print(f"    {dim('Log:')} {os.path.abspath(LOG_FILE)}")
     print()
@@ -315,7 +315,7 @@ def build(skip_tests=False, verbose=False, keep_cache=True) -> int:
 
 
 def _reexec_in_venv():
-    """Proje .venv'i varsa derlemeyi onun Python'uyla yapar (global Python'a paket kurmaz)."""
+    """If the project has a .venv, builds with its Python (installs nothing into the global Python)."""
     venv_py = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
     if os.path.exists(venv_py) and os.path.normcase(os.path.abspath(sys.executable)) != os.path.normcase(venv_py):
         sys.exit(subprocess.call([venv_py, os.path.abspath(__file__)] + sys.argv[1:]))
@@ -328,7 +328,7 @@ if __name__ == "__main__":
         sys.exit(0)
     unknown = [a for a in sys.argv[1:] if a not in ("--no-test", "--no-venv", "--verbose", "--no-cache")]
     if unknown:
-        print(f"Bilinmeyen seçenek: {' '.join(unknown)}\n\n{__doc__.strip()}")
+        print(f"Unknown option: {' '.join(unknown)}\n\n{__doc__.strip()}")
         sys.exit(2)
     if "--no-venv" not in sys.argv:
         _reexec_in_venv()

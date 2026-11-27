@@ -1,11 +1,11 @@
-"""Sistem komutlari icin tek giris noktasi.
+"""Single entry point for system commands.
 
-Kurallar:
-- Komutlar her zaman liste olarak verilir, kabuk (shell) hic kullanilmaz.
-- stdin her zaman bos (DEVNULL) baglanir; boylece beklenmedik bir soru
-  (Read-Host vb.) islemi kilitlemez ve varsayilan cevap "hayir" olur.
-- Testler bu moduldeki `_popen` fonksiyonunu engeller; gercek sistem
-  komutu testlerde calistirilamaz.
+Rules:
+- Commands are always given as a list; a shell is never used.
+- stdin is always connected to nothing (DEVNULL), so an unexpected prompt
+  (Read-Host etc.) can't hang the process and the default answer is "no".
+- Tests block `_popen` in this module; no real system command can run
+  during tests.
 """
 from __future__ import annotations
 
@@ -31,18 +31,18 @@ class CommandResult:
 
 
 def _popen(cmd: Sequence[str], **kwargs) -> subprocess.Popen:
-    """Gercek surec baslatan tek fonksiyon (testlerde engellenir)."""
+    """The only function that starts a real process (blocked in tests)."""
     return subprocess.Popen(list(cmd), **kwargs)
 
 
 def _check_cmd(cmd: Sequence[str]) -> list[str]:
     if isinstance(cmd, (str, bytes)):
-        raise TypeError("Komut liste olarak verilmeli (shell kullanilmaz).")
+        raise TypeError("Command must be given as a list (no shell).")
     return [str(c) for c in cmd]
 
 
 def run(cmd: Sequence[str], timeout: Optional[float] = 120) -> CommandResult:
-    """Komutu calistirir ve tum ciktiyi dondurur."""
+    """Runs the command and returns all of its output."""
     cmd = _check_cmd(cmd)
     try:
         proc = _popen(
@@ -56,18 +56,18 @@ def run(cmd: Sequence[str], timeout: Optional[float] = 120) -> CommandResult:
             errors="replace",
         )
     except OSError as exc:
-        return CommandResult(-1, f"Komut baslatilamadi: {exc}")
+        return CommandResult(-1, f"Could not start command: {exc}")
     try:
         out, _ = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         proc.kill()
         out, _ = proc.communicate()
-        return CommandResult(-2, (out or "") + "\n[ZAMAN ASIMI] Komut durduruldu.")
+        return CommandResult(-2, (out or "") + "\n[TIMEOUT] Command stopped.")
     return CommandResult(proc.returncode, out or "")
 
 
 def stream(cmd: Sequence[str], on_line: Callable[[str], None], timeout: Optional[float] = None) -> int:
-    """Komutu calistirir, her satiri on_line'a iletir. Cikis kodunu dondurur."""
+    """Runs the command, passing each line to on_line. Returns the exit code."""
     cmd = _check_cmd(cmd)
     try:
         proc = _popen(
@@ -81,7 +81,7 @@ def stream(cmd: Sequence[str], on_line: Callable[[str], None], timeout: Optional
             errors="replace",
         )
     except OSError as exc:
-        on_line(f"[HATA] Komut baslatilamadi: {exc}")
+        on_line(f"[ERROR] Could not start command: {exc}")
         return -1
     assert proc.stdout is not None
     for line in proc.stdout:
@@ -90,20 +90,20 @@ def stream(cmd: Sequence[str], on_line: Callable[[str], None], timeout: Optional
         return proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         proc.kill()
-        on_line("[ZAMAN ASIMI] Komut durduruldu.")
+        on_line("[TIMEOUT] Command stopped.")
         return -2
 
 
 def is_compiled() -> bool:
-    """Nuitka/PyInstaller ile derlenmis EXE icinde mi calisiyoruz?"""
+    """Are we running inside an EXE built with Nuitka/PyInstaller?"""
     return "__compiled__" in globals() or bool(getattr(sys, "frozen", False))
 
 
 def self_exe() -> str:
-    """Programin KALICI exe yolu.
+    """The program's PERMANENT exe path.
 
-    Nuitka --onefile'da sys.executable, %TEMP% altinda acilan ve program
-    kapaninca silinen gecici kopyayi gosterir; asil exe sys.argv[0]'dir.
+    With Nuitka --onefile, sys.executable points to the temporary copy
+    unpacked under %TEMP% and deleted on exit; the real exe is sys.argv[0].
     """
     if is_compiled():
         return os.path.abspath(sys.argv[0])
@@ -120,7 +120,7 @@ def is_admin() -> bool:
 
 
 def relaunch_as_admin(extra_args: Sequence[str] = ()) -> bool:
-    """Uygulamayi UAC ile yonetici olarak yeniden baslatir."""
+    """Restarts the app as administrator via UAC."""
     if not IS_WINDOWS:
         return False
     if is_compiled():
@@ -134,7 +134,7 @@ def relaunch_as_admin(extra_args: Sequence[str] = ()) -> bool:
 
 
 def windows_powershell() -> str:
-    """Windows PowerShell 5.1 yolu (Win11Debloat pwsh 7 ile calismaz)."""
+    """Path to Windows PowerShell 5.1 (Win11Debloat does not work with pwsh 7)."""
     root = os.environ.get("SystemRoot", r"C:\Windows")
     path = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     return path if os.path.exists(path) else "powershell.exe"
@@ -154,6 +154,6 @@ def windows_build() -> int:
 
 
 def open_target(target: str) -> None:
-    """ms-settings:..., klasor veya program acar (kullanici etkilesimi)."""
+    """Opens ms-settings:..., a folder or a program (user interaction)."""
     if IS_WINDOWS:
-        os.startfile(target)  # noqa: S606 - bilinen sabit hedefler
+        os.startfile(target)  # noqa: S606 - known fixed targets

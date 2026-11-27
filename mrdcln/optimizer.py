@@ -1,10 +1,10 @@
-"""PC hizlandirma: sistem analizi, oneriler ve otomatik hizlandirma.
+"""PC speed-up: system analysis, suggestions and automatic speed-up.
 
-- `collect_snapshot()` sistemi SALT OKUNUR inceler.
-- `suggest(snapshot)` saf bir fonksiyondur (test edilebilir), oneri listesi dondurur.
-- `apply_suggestion()` tek bir oneriyi uygular.
-- `auto_optimize()` yalnizca `auto_safe` oneriler uygular ve cakisan bir
-  optimizasyon programi varsa HIC calismaz.
+- `collect_snapshot()` inspects the system READ-ONLY.
+- `suggest(snapshot)` is a pure function (testable) that returns a list of suggestions.
+- `apply_suggestion()` applies a single suggestion.
+- `auto_optimize()` applies only `auto_safe` suggestions and NEVER runs if a
+  conflicting optimizer program is present.
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ POWER_SAVER = "a1841308-3541-4fab-bc81-f71556f20b4a"
 BALANCED = "381b4222-f694-41f0-9685-ff5bb260df2e"
 HIGH_PERFORMANCE = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"
 ULTIMATE = "e9a42b02-d5df-448d-aa00-03f14749eb61"
-POWER_NAMES = {POWER_SAVER: "Güç tasarrufu", BALANCED: "Dengeli", HIGH_PERFORMANCE: "Yüksek performans",
-               ULTIMATE: "Nihai performans"}
+POWER_NAMES = {POWER_SAVER: "Power saver", BALANCED: "Balanced", HIGH_PERFORMANCE: "High performance",
+               ULTIMATE: "Ultimate performance"}
 
 GB = 1024 ** 3
 MB = 1024 ** 2
@@ -42,7 +42,7 @@ class Snapshot:
     uptime_hours: float = 0.0
     power_scheme: Optional[str] = None
     has_battery: bool = True
-    # Win11Debloat ozellik id -> uygulanmis mi (True/False/None)
+    # Win11Debloat feature id -> applied? (True/False/None)
     tweaks: dict[str, Optional[bool]] = field(default_factory=dict)
 
     @property
@@ -55,14 +55,14 @@ class Suggestion:
     id: str
     title: str
     detail: str
-    impact: str                  # Yüksek | Orta | Düşük
-    action: Optional[str]        # None = sadece bilgi
-    auto_safe: bool = False      # otomatik hizlandirmada uygulanabilir mi
-    features: tuple[str, ...] = ()   # debloat aksiyonu icin
+    impact: str                  # High | Medium | Low
+    action: Optional[str]        # None = info only
+    auto_safe: bool = False      # may be applied by automatic speed-up
+    features: tuple[str, ...] = ()   # for the debloat action
 
 
 # --------------------------------------------------------------------------- #
-# Analiz (salt okunur)
+# Analysis (read-only)
 # --------------------------------------------------------------------------- #
 def _memory() -> tuple[int, float]:
     if not system.IS_WINDOWS:
@@ -100,7 +100,7 @@ def _has_battery() -> bool:
 
     s = SYSTEM_POWER_STATUS()
     if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):
-        return (s.BatteryFlag & 0xFF) != 128  # 128 = pil yok
+        return (s.BatteryFlag & 0xFF) != 128  # 128 = no battery
     return True
 
 
@@ -172,82 +172,82 @@ def collect_snapshot(settings: Optional[Settings] = None) -> Snapshot:
 
 
 # --------------------------------------------------------------------------- #
-# Oneriler (saf fonksiyon)
+# Suggestions (pure function)
 # --------------------------------------------------------------------------- #
 def suggest(s: Snapshot) -> list[Suggestion]:
     out: list[Suggestion] = []
 
     if s.junk_bytes >= 200 * MB:
-        out.append(Suggestion("clean_junk", "Gereksiz dosyaları temizle",
-                              f"{cleaner.human_size(s.junk_bytes)} geçici dosya bulundu.",
-                              "Yüksek" if s.junk_bytes >= 2 * GB else "Orta", "clean", auto_safe=True))
+        out.append(Suggestion("clean_junk", "Clean up junk files",
+                              f"Found {cleaner.human_size(s.junk_bytes)} of temporary files.",
+                              "High" if s.junk_bytes >= 2 * GB else "Medium", "clean", auto_safe=True))
 
     if s.disk_total and s.disk_free_pct < 15:
-        out.append(Suggestion("low_disk", "Sistem diski dolmak üzere",
-                              f"Boş alan %{s.disk_free_pct:.0f}. Windows %15'in altında yavaşlar. "
-                              "Depolama Algısı ile büyük dosyaları gözden geçirin.",
-                              "Yüksek", "open_storage"))
+        out.append(Suggestion("low_disk", "System drive is almost full",
+                              f"{s.disk_free_pct:.0f}% free. Windows slows down below 15%. "
+                              "Review large files with Storage Sense.",
+                              "High", "open_storage"))
 
     if s.power_scheme == POWER_SAVER:
-        out.append(Suggestion("power_balanced", "Güç tasarrufu modu açık",
-                              "İşlemci hızı kısıtlanıyor. 'Dengeli' plana geçmek performansı artırır.",
-                              "Yüksek", "power_balanced", auto_safe=True))
+        out.append(Suggestion("power_balanced", "Power saver mode is on",
+                              "CPU speed is being throttled. Switching to the 'Balanced' plan improves performance.",
+                              "High", "power_balanced", auto_safe=True))
     elif s.power_scheme == BALANCED and not s.has_battery:
-        out.append(Suggestion("power_high", "Yüksek performans güç planı",
-                              "Masaüstü bilgisayarlarda 'Yüksek performans' gecikmeleri azaltır "
-                              "(biraz daha fazla enerji tüketir). İstediğiniz zaman geri alabilirsiniz.",
-                              "Orta", "power_high"))
+        out.append(Suggestion("power_high", "High performance power plan",
+                              "On desktop PCs, 'High performance' reduces latency "
+                              "(uses a bit more power). You can switch back at any time.",
+                              "Medium", "power_high"))
 
     if s.startup_count > 8:
-        out.append(Suggestion("startup", "Çok fazla başlangıç uygulaması",
-                              f"{s.startup_count} uygulama Windows ile başlıyor. Gereksiz olanları kapatın.",
-                              "Yüksek" if s.startup_count > 15 else "Orta", "open_startup"))
+        out.append(Suggestion("startup", "Too many startup apps",
+                              f"{s.startup_count} apps start with Windows. Turn off the ones you don't need.",
+                              "High" if s.startup_count > 15 else "Medium", "open_startup"))
 
     if s.uptime_hours > 72:
-        out.append(Suggestion("restart", "Bilgisayarı yeniden başlatın",
-                              f"Sistem {s.uptime_hours / 24:.0f} gündür açık. Yeniden başlatmak belleği "
-                              "ve bekleyen güncellemeleri temizler.", "Orta", None))
+        out.append(Suggestion("restart", "Restart your PC",
+                              f"The system has been up for {s.uptime_hours / 24:.0f} days. Restarting frees memory "
+                              "and finishes pending updates.", "Medium", None))
 
     if s.ram_used_pct >= 85:
-        out.append(Suggestion("ram", "Bellek kullanımı yüksek",
-                              f"RAM %{s.ram_used_pct:.0f} dolu. Kullanmadığınız uygulamaları kapatın.",
-                              "Orta", "open_taskmgr"))
+        out.append(Suggestion("ram", "High memory usage",
+                              f"RAM is {s.ram_used_pct:.0f}% full. Close apps you aren't using.",
+                              "Medium", "open_taskmgr"))
 
     perf = [f for f in debloat.PERFORMANCE_PRESET if s.tweaks.get(f) is False]
     if perf:
-        out.append(Suggestion("debloat_perf", "Arka plan yükünü azalt (Win11Debloat)",
-                              "Telemetri, Bing araması, öneriler, widget'lar, oyun kaydı gibi arka plan "
-                              f"servislerini kapatır. Uygulanmamış ayar: {len(perf)}. Geri alınabilir.",
-                              "Orta", "debloat", auto_safe=True, features=tuple(perf)))
+        out.append(Suggestion("debloat_perf", "Reduce background load (Win11Debloat)",
+                              "Turns off background services such as telemetry, Bing search, suggestions, "
+                              f"widgets and game recording. Settings not yet applied: {len(perf)}. Reversible.",
+                              "Medium", "debloat", auto_safe=True, features=tuple(perf)))
 
     visual = [f for f in ("DisableTransparency", "DisableAnimations") if s.tweaks.get(f) is False]
     if visual and s.ram_total and s.ram_total <= 8 * GB:
-        out.append(Suggestion("debloat_visual", "Görsel efektleri azalt",
-                              "Saydamlık ve animasyonları kapatmak düşük donanımlı sistemlerde "
-                              "arayüzü hızlandırır (görünümü değiştirir).", "Düşük", "debloat",
+        out.append(Suggestion("debloat_visual", "Reduce visual effects",
+                              "Turning off transparency and animations speeds up the UI on "
+                              "low-end hardware (changes the look).", "Low", "debloat",
                               features=tuple(visual)))
 
-    order = {"Yüksek": 0, "Orta": 1, "Düşük": 2}
+    order = {"High": 0, "Medium": 1, "Low": 2}
     return sorted(out, key=lambda x: order.get(x.impact, 3))
 
 
 # --------------------------------------------------------------------------- #
-# Uygulama
+# Applying
 # --------------------------------------------------------------------------- #
 def set_power_scheme(guid: str, settings: Optional[Settings], log: Callable[[str], None], dry_run: bool) -> bool:
     if guid not in POWER_NAMES:
         raise ValueError(guid)
     if dry_run:
-        log(f"[SİMÜLASYON] Güç planı '{POWER_NAMES[guid]}' yapılacaktı.")
+        log(f"[DRY RUN] Power plan would be set to '{POWER_NAMES[guid]}'.")
         return True
     prev = active_power_scheme()
     res = system.run(["powercfg", "/setactive", guid], timeout=15)
     if res.ok:
         if settings is not None and prev and prev != guid:
             settings["previous_power_scheme"] = prev
-        log(f"[OK] Güç planı: {POWER_NAMES[guid]}")
+        log(f"[OK] Power plan: {POWER_NAMES[guid]}")
         return True
-    log(f"[HATA] Güç planı değiştirilemedi: {res.stdout.strip()}")
+    log(f"[ERROR] Could not change the power plan: {res.stdout.strip()}")
     return False
 
 
@@ -276,7 +276,7 @@ def apply_suggestion(sug: Suggestion, *, settings: Settings, log: Callable[[str]
     if a == "open_taskmgr":
         system.open_target("taskmgr.exe")
         return True
-    log(f"[BİLGİ] {sug.title}: {sug.detail}")
+    log(f"[INFO] {sug.title}: {sug.detail}")
     return True
 
 
@@ -291,32 +291,32 @@ class AutoResult:
 def auto_optimize(settings: Settings, *, log: Callable[[str], None] = print, force: bool = False,
                   snapshot: Optional[Snapshot] = None, detected: Optional[list] = None,
                   now: Optional[float] = None) -> AutoResult:
-    """Otomatik PC hizlandirma. Cakisan program varsa ASLA calismaz."""
+    """Automatic PC speed-up. NEVER runs if a conflicting program is present."""
     now = time.time() if now is None else now
     if not settings["auto_optimize"] and not force:
-        return AutoResult(False, "Otomatik hızlandırma kapalı.")
+        return AutoResult(False, "Automatic speed-up is off.")
     found = conflicts.detect() if detected is None else detected
     if found:
         msg = conflicts.blocking_message(found)
-        log("[ENGELLENDİ] " + msg.replace("\n\n", "\n"))
-        return AutoResult(False, "Çakışan optimizasyon programı bulundu.", conflicts=found)
+        log("[BLOCKED] " + msg.replace("\n\n", "\n"))
+        return AutoResult(False, "A conflicting optimizer program was found.", conflicts=found)
     interval = float(settings["auto_interval_hours"]) * 3600
     if not force and now - float(settings["last_auto_run"] or 0) < interval:
-        return AutoResult(False, "Bir sonraki otomatik çalışma zamanı gelmedi.")
+        return AutoResult(False, "The next automatic run is not due yet.")
 
     snap = snapshot or collect_snapshot(settings)
     todo = [s for s in suggest(snap) if s.auto_safe]
     if not settings["auto_include_debloat"]:
         todo = [s for s in todo if s.action != "debloat"]
     if not system.is_admin():
-        # yonetici degilken sadece kullanici duzeyindeki temizlik yapilabilir
+        # without administrator rights only user-level cleanup is possible
         todo = [s for s in todo if s.action == "clean"]
     applied = []
-    log(f"[OTOMATİK] {len(todo)} güvenli iyileştirme uygulanacak.")
+    log(f"[AUTO] Applying {len(todo)} safe improvements.")
     for s in todo:
-        log(f"[OTOMATİK] {s.title}")
+        log(f"[AUTO] {s.title}")
         if apply_suggestion(s, settings=settings, log=log):
             applied.append(s.id)
     if not settings["dry_run"]:
         settings["last_auto_run"] = now
-    return AutoResult(True, "Tamamlandı.", applied=applied)
+    return AutoResult(True, "Done.", applied=applied)

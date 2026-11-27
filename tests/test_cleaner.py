@@ -1,4 +1,4 @@
-"""cleaner.py: gercek temizlik yalnizca izinli kokleri etkiler."""
+"""cleaner.py: real cleanup only affects allowed roots."""
 import os
 import time
 
@@ -27,13 +27,13 @@ def test_clean_user_temp(tmp_path, monkeypatch):
 
 
 def test_clean_refuses_hijacked_temp_system32(tmp_path, monkeypatch):
-    """%TEMP% bozulup System32'yi gosterse bile temizlik reddedilir."""
+    """Cleanup is rejected even if a corrupted %TEMP% points to System32."""
     sr = os.environ.get("SystemRoot", r"C:\Windows")
     monkeypatch.setenv("TEMP", os.path.join(sr, "System32"))
     logs = []
     rep = cleaner.clean([cleaner.TARGETS_BY_ID["user_temp"]], log=logs.append)
     assert rep.files == 0 and rep.blocked
-    assert any("GÜVENLİK" in m for m in logs)
+    assert any("SAFETY" in m for m in logs)
 
 
 @pytest.mark.parametrize("var", ["SystemRoot", "ProgramData"])

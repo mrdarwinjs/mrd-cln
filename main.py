@@ -1,10 +1,10 @@
-"""mrd cleaner - giris noktasi.
+"""mrd cleaner - entry point.
 
-    python main.py            # grafik arayuz (varsayilan)
-    python main.py --gui      # grafik arayuz
-    python main.py --cli      # komut satiri menusu
-    python main.py --auto     # otomatik hizlandirma (Gorev Zamanlayici icin, arayuzsuz)
-    python main.py --dry-run  # simulasyon: hicbir sey degistirilmez
+    python main.py            # GUI (default)
+    python main.py --gui      # GUI
+    python main.py --cli      # command-line menu
+    python main.py --auto     # automatic speed-up (for Task Scheduler, no GUI)
+    python main.py --dry-run  # dry run: nothing is changed
 """
 import argparse
 import subprocess
@@ -18,11 +18,11 @@ def _is_compiled() -> bool:
 
 def _ensure_customtkinter() -> None:
     if _is_compiled():
-        return  # EXE'de paket zaten gomulu; sys.executable pip degil programin kendisidir
+        return  # the package is bundled in the EXE; sys.executable is the program itself, not pip
     try:
         import customtkinter  # noqa: F401
     except ImportError:
-        print("customtkinter bulunamadı, kuruluyor...")
+        print("customtkinter not found, installing...")
         subprocess.check_call([sys.executable, "-m", "pip", "install", "customtkinter"])
 
 
@@ -39,18 +39,18 @@ def run_auto(dry_run: bool) -> int:
             fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
             fh.flush()
         res = optimizer.auto_optimize(settings, log=log)
-        log(f"Sonuç: {res.reason} Uygulanan: {res.applied}")
+        log(f"Result: {res.reason} Applied: {res.applied}")
     return 0 if (res.ran or not res.conflicts) else 3
 
 
 def _ensure_console() -> None:
-    """Konsolsuz derlenmis EXE'de --cli icin konsol penceresi acar."""
+    """Opens a console window for --cli in an EXE built without a console."""
     if sys.stdin is not None and sys.stdout is not None:
         return
     import ctypes
     k32 = ctypes.windll.kernel32
-    if not k32.AttachConsole(-1):   # cmd'den baslatildiysa ona baglan
-        k32.AllocConsole()          # degilse yeni konsol ac
+    if not k32.AttachConsole(-1):   # attach to cmd if launched from it
+        k32.AllocConsole()          # otherwise open a new console
     sys.stdin = open("CONIN$", "r", encoding="utf-8", errors="replace")
     sys.stdout = open("CONOUT$", "w", encoding="utf-8", errors="replace", buffering=1)
     sys.stderr = sys.stdout
@@ -64,12 +64,12 @@ def run_cli(dry_run: bool) -> int:
     settings = Settings()
     if dry_run:
         settings.data["dry_run"] = True
-    print("=== mrd cleaner (CLI) ===", "[SİMÜLASYON]" if settings["dry_run"] else "")
+    print("=== mrd cleaner (CLI) ===", "[DRY RUN]" if settings["dry_run"] else "")
     if not system.is_admin():
-        print("Not: yönetici değilsiniz; bazı işlemler atlanacak.")
+        print("Note: not running as administrator; some operations will be skipped.")
     while True:
-        print("\n1) Tara  2) Temizle  3) Hızlandırma önerileri  4) Otomatik hızlandır  "
-              "5) Çakışan programlar  0) Çıkış")
+        print("\n1) Scan  2) Clean  3) Speed-up suggestions  4) Auto speed-up  "
+              "5) Conflicting programs  0) Exit")
         choice = input("> ").strip()
         if choice == "1":
             for r in cleaner.scan(cleaner.default_targets(settings["clean_targets"])):
@@ -85,18 +85,18 @@ def run_cli(dry_run: bool) -> int:
             print(res.reason)
         elif choice == "5":
             found = conflicts.detect()
-            print("\n".join(f"  {c}" for c in found) or "  Çakışan program yok.")
+            print("\n".join(f"  {c}" for c in found) or "  No conflicting programs.")
         elif choice == "0":
             return 0
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(prog="mrd-cln", description="Windows temizlik ve hızlandırma aracı")
+    parser = argparse.ArgumentParser(prog="mrd-cln", description="Windows cleanup and speed-up tool")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--gui", action="store_true", help="grafik arayüz (varsayılan)")
-    mode.add_argument("--cli", action="store_true", help="komut satırı menüsü")
-    mode.add_argument("--auto", action="store_true", help="otomatik hızlandırma (arayüzsüz)")
-    parser.add_argument("--dry-run", action="store_true", help="simülasyon: hiçbir şey değiştirme")
+    mode.add_argument("--gui", action="store_true", help="GUI (default)")
+    mode.add_argument("--cli", action="store_true", help="command-line menu")
+    mode.add_argument("--auto", action="store_true", help="automatic speed-up (no GUI)")
+    parser.add_argument("--dry-run", action="store_true", help="dry run: change nothing")
     args = parser.parse_args(argv)
 
     if args.auto:

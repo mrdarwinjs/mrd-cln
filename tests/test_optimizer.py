@@ -1,4 +1,4 @@
-"""Oneriler, cakisma tespiti ve otomatik hizlandirma."""
+"""Suggestions, conflict detection and automatic speed-up."""
 import time
 
 import pytest
@@ -21,14 +21,14 @@ def healthy() -> Snapshot:
                     tweaks={f: True for f in optimizer.TWEAKS_TO_CHECK})
 
 
-# --------------------------------------------------------------- cakismalar
+# --------------------------------------------------------------- conflicts
 def test_detect_installed_and_running():
     found = conflicts.detect(installed=["CCleaner", "Google Chrome", "Razer Cortex"],
                              running=["explorer.exe", "ProcessLasso.exe"])
     names = {(c.program, c.how) for c in found}
-    assert ("CCleaner", "kurulu") in names
-    assert ("Razer Cortex", "kurulu") in names
-    assert ("Process Lasso", "çalışıyor") in names
+    assert ("CCleaner", "installed") in names
+    assert ("Razer Cortex", "installed") in names
+    assert ("Process Lasso", "running") in names
 
 
 @pytest.mark.parametrize("innocent", ["Google Chrome", "Microsoft Office", "Steam", "Visual Studio Code",
@@ -38,11 +38,11 @@ def test_no_false_positive(innocent):
 
 
 def test_blocking_message_lists_programs():
-    msg = conflicts.blocking_message([conflicts.Conflict("CCleaner", "kurulu", "CCleaner")])
-    assert "CCleaner" in msg and "ENGELLENDİ" in msg
+    msg = conflicts.blocking_message([conflicts.Conflict("CCleaner", "installed", "CCleaner")])
+    assert "CCleaner" in msg and "BLOCKED" in msg
 
 
-# --------------------------------------------------------------- oneriler
+# --------------------------------------------------------------- suggestions
 def test_healthy_system_no_suggestions():
     assert optimizer.suggest(healthy()) == []
 
@@ -59,7 +59,7 @@ def test_suggestions_for_slow_system():
     ids = [x.id for x in optimizer.suggest(s)]
     for want in ("clean_junk", "low_disk", "power_balanced", "startup", "restart", "ram", "debloat_perf"):
         assert want in ids
-    assert optimizer.suggest(s)[0].impact == "Yüksek"
+    assert optimizer.suggest(s)[0].impact == "High"
 
 
 def test_high_perf_only_suggested_without_battery_and_not_auto():
@@ -86,12 +86,12 @@ def test_auto_safe_suggestions_are_reversible_kinds():
             assert sug.action in ("clean", "power_balanced", "debloat")
 
 
-# -------------------------------------------------------- otomatik hizlandirma
+# -------------------------------------------------------- automatic speed-up
 def test_auto_blocked_when_conflict(settings, system_guard):
     snap = healthy()
     snap.junk_bytes = 5 * GB
     res = optimizer.auto_optimize(settings, snapshot=snap, log=lambda m: None,
-                                  detected=[conflicts.Conflict("CCleaner", "kurulu", "CCleaner")])
+                                  detected=[conflicts.Conflict("CCleaner", "installed", "CCleaner")])
     assert not res.ran and res.conflicts and res.applied == []
     assert system_guard.commands == []
     assert settings["last_auto_run"] == 0
@@ -106,7 +106,7 @@ def test_auto_off_does_nothing(settings):
 def test_auto_respects_interval(settings):
     settings["last_auto_run"] = time.time() - 3600
     res = optimizer.auto_optimize(settings, snapshot=healthy(), detected=[], log=lambda m: None)
-    assert not res.ran and "zaman" in res.reason
+    assert not res.ran and "not due" in res.reason
 
 
 def test_auto_dry_run_applies_only_safe(settings, monkeypatch, tmp_path, system_guard):
@@ -122,8 +122,8 @@ def test_auto_dry_run_applies_only_safe(settings, monkeypatch, tmp_path, system_
     assert res.ran
     assert set(res.applied) == {"clean_junk", "power_balanced", "debloat_perf"}
     assert "startup" not in res.applied and "power_high" not in res.applied
-    assert system_guard.commands == []        # simulasyonda hicbir komut yok
-    assert settings["last_auto_run"] == 0     # simulasyon zamani kaydetmez
+    assert system_guard.commands == []        # no commands in a dry run
+    assert settings["last_auto_run"] == 0     # a dry run doesn't record the time
 
 
 def test_auto_non_admin_only_cleans(settings, monkeypatch, tmp_path):
@@ -149,22 +149,29 @@ def test_power_scheme_rejects_unknown_guid(settings):
         optimizer.set_power_scheme("deadbeef; shutdown /s", settings, lambda m: None, dry_run=False)
 
 
-# ------------------------------------------------------------------ ayarlar
+# ------------------------------------------------------------------ settings
 def test_settings_defaults_and_roundtrip(tmp_path):
     p = tmp_path / "s.json"
     s = Settings(p)
     assert s.data == DEFAULTS
     assert s["auto_optimize"] is False and s["create_restore_point"] is True
-    s["theme"] = "Mor"
-    assert Settings(p)["theme"] == "Mor"
+    s["theme"] = "Purple"
+    assert Settings(p)["theme"] == "Purple"
 
 
 def test_settings_corrupt_file_falls_back(tmp_path):
     p = tmp_path / "s.json"
-    p.write_text("{bozuk json", encoding="utf-8")
+    p.write_text("{broken json", encoding="utf-8")
     assert Settings(p).data == DEFAULTS
 
 
 def test_settings_unknown_key_rejected(tmp_path):
     with pytest.raises(KeyError):
         Settings(tmp_path / "s.json")["hack"] = 1
+
+
+def test_legacy_turkish_theme_is_migrated(tmp_path):
+    from mrdcln.settings import Settings
+    p = tmp_path / "settings.json"
+    p.write_text('{"theme": "Okyanus"}', encoding="utf-8")
+    assert Settings(p)["theme"] == "Ocean"

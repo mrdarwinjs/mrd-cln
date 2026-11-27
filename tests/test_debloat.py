@@ -1,4 +1,4 @@
-"""Win11Debloat koprusu ve birebir (verbatim) kopya dogrulamasi."""
+"""Win11Debloat bridge and verbatim copy verification."""
 import json
 import re
 from pathlib import Path
@@ -13,10 +13,10 @@ def bridge():
     return debloat.Win11Debloat()
 
 
-# ------------------------------------------------------------- birebir kopya
+# ------------------------------------------------------------- verbatim copy
 def test_vendor_is_byte_identical_to_upstream():
     diff = debloat.verify_vendor()
-    assert diff == [], f"vendor/Win11Debloat upstream'den farkli: {diff[:10]}"
+    assert diff == [], f"vendor/Win11Debloat differs from upstream: {diff[:10]}"
 
 
 def test_vendor_manifest_metadata():
@@ -39,12 +39,12 @@ def test_gitattributes_keeps_vendor_binary_exact():
     assert "vendor/** -text" in text
 
 
-# ------------------------------------------------------------------ yukleme
-def test_loads_features_apps_turkish(bridge):
+# ------------------------------------------------------------------ loading
+def test_loads_features_apps_english(bridge):
     assert len(bridge.features) > 80
     assert len(bridge.apps) > 100
-    assert bridge.features["DisableTelemetry"].label.startswith("Telemetri")
-    assert dict(bridge.categories)["System"] == "Sistem"
+    assert bridge.features["DisableTelemetry"].label.startswith("Disable telemetry")
+    assert dict(bridge.categories)["System"] == "System"
     assert bridge.version != "?"
 
 
@@ -64,7 +64,7 @@ def test_app_aliases(bridge):
     assert pc.aliases == ("Microsoft.PCManager", "Microsoft.MicrosoftPCManager")
 
 
-# -------------------------------------------------------------- dogrulama
+# -------------------------------------------------------------- validation
 @pytest.mark.parametrize("bad", ["DisableTelemetry; Remove-Item C:\\", "Sysprep", "ForceRemoveEdge",
                                  "SkipRegistryBackup", "NonExisting", "-DisableTelemetry", "CLI"])
 def test_rejects_invalid_or_dangerous_features(bridge, bad):
@@ -102,7 +102,7 @@ def test_command_shape(bridge):
 
 
 def test_performance_preset_is_reversible_and_not_risky(bridge):
-    """Otomatik hizlandirmada kullanilan her ayarin Undo .reg dosyasi olmali."""
+    """Every setting used by automatic speed-up must have an Undo .reg file."""
     feats = json.loads((paths.VENDOR_DIR / "Config" / "Features.json").read_text(encoding="utf-8-sig"))["Features"]
     by_id = {f["FeatureId"]: f for f in feats}
     preset = bridge.performance_preset()
@@ -110,20 +110,20 @@ def test_performance_preset_is_reversible_and_not_risky(bridge):
     for fid in preset:
         assert not bridge.features[fid].risky
         undo = by_id[fid].get("RegistryUndoKey")
-        assert undo, f"{fid} geri alınamaz"
-        assert list((paths.VENDOR_DIR / "Regfiles").rglob(undo)), f"{undo} yok"
+        assert undo, f"{fid} is not reversible"
+        assert list((paths.VENDOR_DIR / "Regfiles").rglob(undo)), f"{undo} missing"
 
 
 def test_risky_features_never_in_preset_or_defaults(bridge):
     assert not set(debloat.RISKY_FEATURES) & set(bridge.performance_preset())
 
 
-# ------------------------------------------------------- calistirma akisi
+# ------------------------------------------------------- run flow
 def test_run_dry_run_executes_nothing(bridge, system_guard):
     logs = []
     rc = debloat.run(bridge, ["DisableTelemetry"], dry_run=True, log=logs.append)
     assert rc == 0 and system_guard.commands == []
-    assert any("SİMÜLASYON" in m for m in logs)
+    assert any("DRY RUN" in m for m in logs)
 
 
 def test_run_requires_admin(bridge, monkeypatch, system_guard):
@@ -133,14 +133,14 @@ def test_run_requires_admin(bridge, monkeypatch, system_guard):
 
 
 def test_run_aborts_without_restore_point(bridge, monkeypatch, fake_commands, system_guard):
-    """Geri yukleme noktasi olusturulamazsa Win11Debloat HIC calistirilmaz."""
+    """If no restore point can be created, Win11Debloat is NEVER run."""
     monkeypatch.setattr(debloat.system, "is_admin", lambda: True)
-    fake_commands["powershell"] = ("FAILED System Restore kapali", 1)
+    fake_commands["powershell"] = ("FAILED System Restore is off", 1)
     logs = []
     rc = debloat.run(bridge, ["DisableTelemetry"], log=logs.append)
     assert rc == 6
-    assert len(system_guard.commands) == 1          # yalnizca geri yukleme noktasi denemesi
-    assert "-File" not in system_guard.commands[0]   # Win11Debloat.ps1 baslatilmadi
+    assert len(system_guard.commands) == 1          # only the restore point attempt
+    assert "-File" not in system_guard.commands[0]   # Win11Debloat.ps1 was not started
 
 
 def test_run_full_flow_order(bridge, monkeypatch, fake_commands, system_guard):
@@ -151,7 +151,7 @@ def test_run_full_flow_order(bridge, monkeypatch, fake_commands, system_guard):
     first, second = system_guard.commands
     assert "Checkpoint-Computer" in " ".join(first)
     assert "-File" in second and second[second.index("-File") + 1].endswith("Win11Debloat.ps1")
-    # calisma kopyasi gecici LOCALAPPDATA altinda, birebir
+    # the working copy is under the temp LOCALAPPDATA, byte-identical
     script = Path(second[second.index("-File") + 1])
     assert script.read_bytes() == (paths.VENDOR_DIR / "Win11Debloat.ps1").read_bytes()
 
@@ -162,7 +162,7 @@ def test_restore_point_description_sanitized(monkeypatch, fake_commands, system_
     script = system_guard.commands[0][-1]
     line = next(l for l in script.splitlines() if "Checkpoint-Computer" in l)
     m = re.fullmatch(r"\s*Checkpoint-Computer -Description '([^';\\]*)' -RestorePointType 'MODIFY_SETTINGS'", line)
-    assert m, f"Açıklama tırnak dışına taşabiliyor: {line}"
+    assert m, f"Description can escape the quotes: {line}"
 
 
 # --------------------------------------------------------------- regcheck

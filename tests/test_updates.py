@@ -1,4 +1,4 @@
-"""winget guncelleme tablosu ayristirma ve guncelleme komutlari."""
+"""winget upgrade table parsing and upgrade commands."""
 from mrdcln import maintenance as m
 
 EN = (
@@ -8,7 +8,7 @@ EN = (
     "Mozilla Firefox (x64 tr)           Mozilla.Firefox              132.0         133.0.3       winget\n"
     "Microsoft Visual C++ 2015-2022 Re… Microsoft.VCRedist.2015+.x64 14.38.33135.0 14.42.34433.0 winget\n"
     "Git                                Git.Git                      2.46.0        2.47.1        winget\n"
-    "Uzun Kimlikli Uygulama             Vendor.SomeVeryLongPackageI… 1.0           2.0           winget\n"
+    "App With A Long Id                 Vendor.SomeVeryLongPackageI… 1.0           2.0           winget\n"
     "4 upgrades available.\n"
     "\n"
     "The following packages have an upgrade available, but require explicit targeting for upgrade:\n"
@@ -32,8 +32,8 @@ def test_parse_english_table_with_spinner_and_second_table():
                                    "Vendor.SomeVeryLongPackageI…", "Discord.Discord"]
     ff = ups[0]
     assert (ff.name, ff.current, ff.available, ff.source) == ("Mozilla Firefox (x64 tr)", "132.0", "133.0.3", "winget")
-    assert ups[1].name.endswith("…") and not ups[1].truncated     # ad kisaltmasi sorun degil
-    assert ups[3].truncated                                        # kimlik kisaltmasi sorun
+    assert ups[1].name.endswith("…") and not ups[1].truncated     # a truncated name is fine
+    assert ups[3].truncated                                        # a truncated id is a problem
 
 
 def test_parse_turkish_headers():

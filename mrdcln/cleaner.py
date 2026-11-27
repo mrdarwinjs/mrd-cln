@@ -1,7 +1,7 @@
-"""Gercek (sahte degil) ve guvenli gecici dosya temizligi.
+"""Real (not fake) and safe temporary file cleanup.
 
-Tum silmeler `safety` modulunden gecer. Windows Update onbellegi,
-Prefetch, kayit defteri gibi sistem bilesenlerine bilerek dokunulmaz.
+All deletions go through the `safety` module. System components such as
+the Windows Update cache, Prefetch and the registry are deliberately left alone.
 """
 from __future__ import annotations
 
@@ -19,9 +19,9 @@ class CleanTarget:
     id: str
     name: str
     description: str
-    env: str               # kok klasorun dayandigi ortam degiskeni
-    subpath: str = ""      # env'e eklenecek alt yol
-    pattern: Optional[str] = None   # sadece bu desene uyan ust ogeler
+    env: str               # environment variable the root folder is based on
+    subpath: str = ""      # subpath appended to env
+    pattern: Optional[str] = None   # only top-level items matching this pattern
     default: bool = True
     needs_admin: bool = False
 
@@ -33,19 +33,19 @@ class CleanTarget:
 
 
 TARGETS: tuple[CleanTarget, ...] = (
-    CleanTarget("user_temp", "Kullanıcı geçici dosyaları", "%TEMP% klasörü", "TEMP"),
-    CleanTarget("windows_temp", "Windows geçici dosyaları", "C:\\Windows\\Temp",
+    CleanTarget("user_temp", "User temporary files", "%TEMP% folder", "TEMP"),
+    CleanTarget("windows_temp", "Windows temporary files", "C:\\Windows\\Temp",
                 "SystemRoot", "Temp", needs_admin=True),
-    CleanTarget("crash_dumps", "Çökme dökümleri", "Uygulama çökme dökümleri", "LOCALAPPDATA", "CrashDumps"),
-    CleanTarget("wer_archive", "Hata raporu arşivi", "Windows Hata Bildirimi arşivi",
+    CleanTarget("crash_dumps", "Crash dumps", "Application crash dumps", "LOCALAPPDATA", "CrashDumps"),
+    CleanTarget("wer_archive", "Error report archive", "Windows Error Reporting archive",
                 "ProgramData", os.path.join("Microsoft", "Windows", "WER", "ReportArchive"), needs_admin=True),
-    CleanTarget("wer_queue", "Hata raporu kuyruğu", "Gönderilmemiş hata raporları",
+    CleanTarget("wer_queue", "Error report queue", "Unsent error reports",
                 "ProgramData", os.path.join("Microsoft", "Windows", "WER", "ReportQueue"), needs_admin=True),
-    CleanTarget("d3d_cache", "DirectX gölgelendirici önbelleği", "Gerekirse yeniden oluşturulur",
+    CleanTarget("d3d_cache", "DirectX shader cache", "Rebuilt when needed",
                 "LOCALAPPDATA", "D3DSCache"),
-    CleanTarget("thumb_cache", "Küçük resim önbelleği", "Explorer küçük resimleri (kullanımdakiler atlanır)",
+    CleanTarget("thumb_cache", "Thumbnail cache", "Explorer thumbnails (files in use are skipped)",
                 "LOCALAPPDATA", os.path.join("Microsoft", "Windows", "Explorer"), pattern="thumbcache_*.db"),
-    CleanTarget("recycle_bin", "Geri Dönüşüm Kutusu", "Kutudaki dosyalar kalıcı silinir", "SystemDrive",
+    CleanTarget("recycle_bin", "Recycle Bin", "Files in the bin are permanently deleted", "SystemDrive",
                 default=False),
 )
 
@@ -67,7 +67,7 @@ class CleanReport:
     bytes: int = 0
     skipped: int = 0
     dry_run: bool = False
-    blocked: list[str] = None  # guvenlik nedeniyle reddedilen kokler
+    blocked: list[str] = None  # roots rejected for safety reasons
 
     def __post_init__(self):
         if self.blocked is None:
@@ -118,7 +118,7 @@ def scan(targets: Iterable[CleanTarget]) -> list[ScanResult]:
             continue
         root = t.path()
         if not root or not os.path.isdir(root):
-            results.append(ScanResult(t, 0, 0, False, "Klasör yok"))
+            results.append(ScanResult(t, 0, 0, False, "Folder not found"))
             continue
         try:
             safety.validate_clean_root(root)
@@ -133,40 +133,40 @@ def scan(targets: Iterable[CleanTarget]) -> list[ScanResult]:
 def clean(targets: Iterable[CleanTarget], *, dry_run: bool = False, min_age_hours: float = 24,
           log: Callable[[str], None] = print) -> CleanReport:
     report = CleanReport(dry_run=dry_run)
-    prefix = "[SİMÜLASYON] " if dry_run else ""
+    prefix = "[DRY RUN] " if dry_run else ""
     for t in targets:
         if t.id == "recycle_bin":
             n, size = _recycle_bin_size()
             if n == 0:
-                log(f"{prefix}{t.name}: zaten boş")
+                log(f"{prefix}{t.name}: already empty")
                 continue
             if dry_run or _empty_recycle_bin():
                 report.files += n
                 report.bytes += size
-                log(f"{prefix}{t.name}: {n} öğe, {human_size(size)}")
+                log(f"{prefix}{t.name}: {n} items, {human_size(size)}")
             else:
-                log(f"[UYARI] {t.name} boşaltılamadı")
+                log(f"[WARNING] Could not empty {t.name}")
             continue
 
         root = t.path()
         if not root or not os.path.isdir(root):
-            log(f"[ATLANDI] {t.name}: klasör yok")
+            log(f"[SKIPPED] {t.name}: folder not found")
             continue
         try:
             safety.validate_clean_root(root)
         except safety.SafetyError as exc:
             report.blocked.append(root)
-            log(f"[GÜVENLİK] {t.name} REDDEDİLDİ: {exc}")
+            log(f"[SAFETY] {t.name} REJECTED: {exc}")
             continue
         stats = safety.safe_clean_root(root, dry_run=dry_run, min_age_seconds=min_age_hours * 3600,
                                        pattern=t.pattern)
         report.files += stats.files
         report.bytes += stats.bytes
         report.skipped += stats.skipped
-        log(f"{prefix}{t.name}: {stats.files} dosya, {human_size(stats.bytes)} "
-            f"(atlanan: {stats.skipped})")
-    log(f"{prefix}TOPLAM: {report.files} dosya, {human_size(report.bytes)} "
-        f"{'temizlenebilir' if dry_run else 'temizlendi'}.")
+        log(f"{prefix}{t.name}: {stats.files} files, {human_size(stats.bytes)} "
+            f"(skipped: {stats.skipped})")
+    log(f"{prefix}TOTAL: {report.files} files, {human_size(report.bytes)} "
+        f"{'can be cleaned' if dry_run else 'cleaned'}.")
     return report
 
 

@@ -1,8 +1,8 @@
-"""vendor/Win11Debloat icin SHA-256 manifest uretir / dogrular.
+"""Writes / verifies the SHA-256 manifest for vendor/Win11Debloat.
 
-Kullanim:
-    python tools/vendor_manifest.py write <upstream_commit>   # manifest yaz
-    python tools/vendor_manifest.py check                     # dogrula
+Usage:
+    python tools/vendor_manifest.py write <upstream_commit>   # write manifest
+    python tools/vendor_manifest.py check                     # verify
 """
 import hashlib
 import json
@@ -26,7 +26,7 @@ def file_hashes(base: Path) -> dict:
 def write(commit: str) -> None:
     data = {"upstream": UPSTREAM, "commit": commit, "files": file_hashes(VENDOR)}
     MANIFEST.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-    print(f"{len(data['files'])} dosya yazildi -> {MANIFEST}")
+    print(f"{len(data['files'])} files written -> {MANIFEST}")
 
 
 def check() -> int:
@@ -34,8 +34,8 @@ def check() -> int:
     current = file_hashes(VENDOR)
     bad = sorted(k for k in set(data["files"]) | set(current) if data["files"].get(k) != current.get(k))
     for k in bad:
-        print("FARKLI:", k)
-    print("OK" if not bad else f"{len(bad)} dosya farkli")
+        print("MISMATCH:", k)
+    print("OK" if not bad else f"{len(bad)} files differ")
     return 1 if bad else 0
 
 

@@ -1,12 +1,12 @@
-"""Tek tuval (canvas) uzerine cizilen liste.
+"""A list drawn on a single canvas.
 
-customtkinter'in kaydirilabilir cercevesi her satir icin ayri yerel pencere
-olusturur; yuzlerce satirda kaydirirken yazilar kayar/ust uste biner.
-CanvasList tum satirlari TEK bir tk.Canvas uzerine cizer: kaydirma tek
-bir boyama islemidir, yazilar her an keskin kalir.
+customtkinter's scrollable frame creates a separate native window for every
+row; with hundreds of rows the text drifts/overlaps while scrolling.
+CanvasList draws all rows on ONE tk.Canvas: scrolling is a single paint
+operation and the text stays sharp at all times.
 
-Satir turleri: header, text, check, radio, toggle, action, choice.
-choice: sagda secili degeri gosteren hap; tiklayinca acilir menu (data["options"] = [(etiket, deger), ...]).
+Row kinds: header, text, check, radio, toggle, action, choice.
+choice: a pill on the right showing the selected value; clicking opens a menu (data["options"] = [(label, value), ...]).
 """
 from __future__ import annotations
 
@@ -24,19 +24,14 @@ class Item:
     kind: str                      # header | text | check | radio | toggle | action | choice
     text: str
     sub: str = ""
-    right: str = ""                # sag tarafta kucuk yazi (boyut, etiket)
+    right: str = ""                # small text on the right (size, tag)
     tone: str = "normal"           # normal | warn | muted | good
-    group: str = ""                # radio grubu
+    group: str = ""                # radio group
     checked: bool = False
     enabled: bool = True
-    action: str = ""               # action dugmesi yazisi
+    action: str = ""               # action button text
     callback: Optional[Callable] = None
     data: dict = field(default_factory=dict)
-
-
-def tr_upper(text: str) -> str:
-    """Turkce buyuk harf: i -> İ, ı -> I (str.upper() 'i'yi 'I' yapar)."""
-    return text.replace("i", "İ").replace("ı", "I").upper()
 
 
 def _rounded_pts(x0, y0, x1, y1, r):
@@ -61,7 +56,7 @@ class CanvasList(ctk.CTkFrame):
         self.fonts = fonts
         self.on_change = on_change
         self.items: list[Item] = []
-        self.rows: list[tuple[int, int, Item, tuple]] = []   # y0, y1, item, aksiyon kutusu
+        self.rows: list[tuple[int, int, Item, tuple]] = []   # y0, y1, item, action box
         self.anchors: dict[str, int] = {}
         self._hover: Optional[Item] = None
         self._pending = None
@@ -120,11 +115,11 @@ class CanvasList(ctk.CTkFrame):
                 self.after_cancel(self._pending)
             self._pending = self.after(40, self.render)
 
-    # olculer: tum satirlarda ayni ritim
-    ROW_MIN = 46          # en kucuk satir yuksekligi
-    ROW_PAD = 11          # satir ici dikey bosluk
-    CTRL_H = 30           # aksiyon dugmesi / secim hapi yuksekligi
-    BTN_MIN = 92          # aksiyon dugmesi en kucuk genisligi
+    # metrics: the same rhythm on every row
+    ROW_MIN = 46          # minimum row height
+    ROW_PAD = 11          # vertical padding inside a row
+    CTRL_H = 30           # action button / choice pill height
+    BTN_MIN = 92          # minimum action button width
     TOGGLE_W, TOGGLE_H = 42, 24
     HOVER_KINDS = ("check", "radio", "toggle", "choice")
 
@@ -134,19 +129,19 @@ class CanvasList(ctk.CTkFrame):
         c.configure(bg=p["card"])
         c.delete("all")
         self.rows, self.anchors = [], {}
-        self._shapes: dict[str, tuple[int, str, str]] = {}   # key -> (sekil id, normal renk, hover rengi)
+        self._shapes: dict[str, tuple[int, str, str]] = {}   # key -> (shape id, normal color, hover color)
         w = max(self.canvas.winfo_width(), 200)
-        self._row_w = w     # NOT: self._w Tkinter'in widget yolu; asla ustune yazma
+        self._row_w = w     # NOTE: self._w is Tkinter's widget path; never overwrite it
         x = self.PAD_X
         y = 6
-        # tek hover vurgusu: satir degisince yalnizca tasinir (tum tuval yeniden cizilmez)
+        # single hover highlight: only moved when the row changes (the whole canvas isn't redrawn)
         self._hl = _rounded(c, 0, 0, 1, 1, 10, fill=p["hover"], outline="", state="hidden")
         for idx, it in enumerate(self.items):
             y0 = y
-            # "good" yalnizca sagdaki durum yazisini yesil yapar; baslik okunur kalir
+            # "good" only turns the status text on the right green; the title stays readable
             tones = {"warn": p["warn"], "muted": p["subtext"]}
             if it.kind == "text":
-                tones["good"] = p["good"]          # bilgi mesajlari ("✔ her sey guncel") yesil kalir
+                tones["good"] = p["good"]          # info messages ("✔ everything is up to date") stay green
             color = tones.get(it.tone, p["text"])
             if not it.enabled:
                 color = p["subtext"]
@@ -155,9 +150,9 @@ class CanvasList(ctk.CTkFrame):
                     y += 18
                     c.create_line(x, y - 9, w - x, y - 9, fill=p["border"])
                 self.anchors[it.key] = y
-                # vurgu cubugu + baslik (+ istege bagli sag sayac)
+                # accent bar + title (+ optional counter on the right)
                 _rounded(c, x, y + 4, x + 4, y + 18, 2, fill=p["accent"], outline="")
-                t = c.create_text(x + 12, y + 3, text=tr_upper(it.text), anchor="nw", font=f["head"],
+                t = c.create_text(x + 12, y + 3, text=it.text.upper(), anchor="nw", font=f["head"],
                                   fill=p["accent_text"])
                 if it.right:
                     c.create_text(w - x, y + 3, text=it.right, anchor="ne", font=f["small_b"], fill=p["subtext"])
@@ -175,7 +170,7 @@ class CanvasList(ctk.CTkFrame):
                 self.rows.append((y0, y, it, ()))
                 continue
 
-            # sag taraf genisligi: aksiyon dugmesi / toggle / secim hapi / etiket
+            # right-side width: action button / toggle / choice pill / tag
             right_w = 0
             btn_box: tuple = ()
             if it.kind == "action" and it.action:
@@ -253,7 +248,7 @@ class CanvasList(ctk.CTkFrame):
         c.configure(scrollregion=(0, 0, w, y + 8))
 
     def _place_hover(self) -> None:
-        """Hover vurgusunu ve dugme rengini gunceller (yeniden cizim yok)."""
+        """Updates the hover highlight and button color (no redraw)."""
         c = self.canvas
         it = self._hover
         row = next((r for r in self.rows if r[2] is it), None) if it is not None else None
@@ -267,7 +262,7 @@ class CanvasList(ctk.CTkFrame):
         for key, (shape, normal, hover) in self._shapes.items():
             c.itemconfigure(shape, fill=hover if (it is not None and it.key == key) else normal)
 
-    # ---------------------------------------------------------- etkilesim
+    # -------------------------------------------------------- interaction
     def _row_at(self, event):
         cy = self.canvas.canvasy(event.y)
         for y0, y1, it, box in self.rows:
@@ -325,8 +320,8 @@ class CanvasList(ctk.CTkFrame):
 
     def _popup_choice(self, it: Item, event) -> None:
         p, f = self.palette(), self.fonts
-        # tek menu yeniden kullanilir (her tiklamada yeni tk.Menu olusturup sizdirmamak icin);
-        # renkler her acilista guncellenir ki tema degisimi yansisin
+        # one menu is reused (so a new tk.Menu isn't created and leaked on every click);
+        # colors are refreshed on every open so theme changes show up
         menu = getattr(self, "_choice_menu", None)
         if menu is None:
             menu = self._choice_menu = tk.Menu(self, tearoff=0, bd=0, relief="flat")
@@ -342,7 +337,7 @@ class CanvasList(ctk.CTkFrame):
             menu.grab_release()
 
     def choose(self, key: str, label: str, value) -> None:
-        """choice satirinda deger secer (menu ve testler bunu cagirir)."""
+        """Picks a value on a choice row (called by the menu and by tests)."""
         it = self.get(key)
         if it is None:
             return

@@ -1,7 +1,7 @@
-"""Onarim (SFC/DISM), winget guncellemeleri ve otomatik calisma gorevi.
+"""Repair (SFC/DISM), winget updates and the automatic run task.
 
-SFC ve DISM, Windows'un KENDI onarim araclaridir; bozuk sistem dosyalarini
-orijinalleriyle degistirir, hicbir dosyayi silmez.
+SFC and DISM are Windows' OWN repair tools; they replace corrupt system
+files with the originals and never delete anything.
 """
 from __future__ import annotations
 
@@ -23,10 +23,10 @@ WINGET_LIST_CMD = ["winget", "upgrade", "--accept-source-agreements", "--disable
 
 def run_repair(cmd: list[str], log: Callable[[str], None]) -> int:
     if not system.is_admin():
-        log("[HATA] Bu işlem yönetici yetkisi gerektirir.")
+        log("[ERROR] This operation requires administrator rights.")
         return 5
     log("> " + " ".join(cmd))
-    # sfc cikti UTF-16 uretebilir; bos karakterleri temizle
+    # sfc may output UTF-16; strip null characters
     return system.stream(cmd, lambda s: log(s.replace("\x00", "")) if s.strip("\x00 ") else None,
                          timeout=7200)
 
@@ -37,7 +37,7 @@ def winget_available() -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# winget ciktisi: tabloyu satirlara cevirme
+# winget output: turning the table into rows
 # --------------------------------------------------------------------------- #
 @dataclass
 class Upgrade:
@@ -49,7 +49,7 @@ class Upgrade:
 
     @property
     def truncated(self) -> bool:
-        """Dar konsolda winget kimligi '…' ile kisaltir; kisaltilmis kimlikle tek tek guncellenemez."""
+        """In a narrow console winget truncates the id with '…'; a truncated id can't be upgraded individually."""
         return "…" in self.id or self.id.endswith("...")
 
 
@@ -60,19 +60,19 @@ class UpdateCheck:
     message: str = ""
 
 
-# "Guncelleme yok" anlamina gelen winget cikis kodlari
+# winget exit codes that mean "no updates"
 WINGET_NO_UPDATES = {0x8A150014, 0x8A15002B}   # NO_APPLICATIONS_FOUND, UPDATE_NOT_APPLICABLE
 _SEPARATOR = re.compile(r"^-{10,}\s*$")
 _PROGRESS = re.compile(r"[█▒░■□]|^\s*[-\\|/]\s*$")
 
 
 def _last_segment(line: str) -> str:
-    """Satirin \r ile ustune yazilmis son hali (winget donen cubuk cizer)."""
+    """The final state of a line overwritten with \r (winget draws a spinner)."""
     return line.replace("\x00", "").split("\r")[-1].rstrip()
 
 
 def clean_progress(line: str) -> Optional[str]:
-    """winget'in ilerleme cubugu / donen cubuk satirlarini ayiklar; gosterilmeyecekse None."""
+    """Filters out winget progress bar / spinner lines; returns None if the line should not be shown."""
     line = _last_segment(line)
     if not line.strip() or _PROGRESS.search(line):
         return None
@@ -80,10 +80,10 @@ def clean_progress(line: str) -> Optional[str]:
 
 
 def parse_upgrades(text: str) -> list[Upgrade]:
-    """`winget upgrade` tablosunu satirlara cevirir.
+    """Turns the `winget upgrade` table into rows.
 
-    Dil bagimsizdir: basliklar Turkce/Ingilizce olabilir; sutunlar baslik
-    kelimelerinin konumundan bulunur ("-----" ayiricisinin hemen ustu).
+    Language-independent: headers may be Turkish/English; columns are found
+    from the positions of the header words (the line right above "-----").
     """
     lines = [_last_segment(ln) for ln in text.splitlines()]
     found: list[Upgrade] = []
@@ -96,7 +96,7 @@ def parse_upgrades(text: str) -> list[Upgrade]:
                 j = i + 1
                 while j < len(lines) and lines[j].strip():
                     row = lines[j]
-                    if len(row) > cols[3]:          # ozet satiri ("3 upgrades available.") kisadir
+                    if len(row) > cols[3]:          # the summary line ("3 upgrades available.") is short
                         cells = [row[a:b].strip() for a, b in zip(cols, cols[1:] + [None])]
                         name, pid, cur, avail = cells[:4]
                         src = cells[4] if len(cells) > 4 else ""
@@ -115,16 +115,16 @@ def rc_text(rc: int) -> str:
 
 
 def check_updates() -> UpdateCheck:
-    """Guncellemeleri denetler (salt okunur: hicbir sey kurmaz)."""
+    """Checks for updates (read-only: installs nothing)."""
     if not winget_available():
-        return UpdateCheck([], False, "winget bulunamadı. Microsoft Store'dan «Uygulama Yükleyicisi»ni kurun.")
+        return UpdateCheck([], False, "winget not found. Install \"App Installer\" from the Microsoft Store.")
     res = system.run(WINGET_LIST_CMD, timeout=300)
     ups = parse_upgrades(res.stdout)
     has_table = any(_SEPARATOR.match(_last_segment(ln)) for ln in res.stdout.splitlines())
     if ups or has_table or res.ok or (res.returncode & 0xFFFFFFFF) in WINGET_NO_UPDATES:
         return UpdateCheck(ups, True)
     last = next((c for c in map(clean_progress, reversed(res.stdout.splitlines())) if c), "")
-    return UpdateCheck([], False, f"winget hata verdi ({rc_text(res.returncode)}). {last}".strip())
+    return UpdateCheck([], False, f"winget failed ({rc_text(res.returncode)}). {last}".strip())
 
 
 def upgrade_cmd(package_id: str) -> list[str]:
@@ -133,9 +133,9 @@ def upgrade_cmd(package_id: str) -> list[str]:
 
 
 def upgrade_one(package_id: str, log: Callable[[str], None]) -> int:
-    """Tek paketi gunceller; ilerleme cubugu satirlari log'a yazilmaz."""
+    """Upgrades a single package; progress bar lines are not logged."""
     if not winget_available():
-        log("[HATA] winget bulunamadı.")
+        log("[ERROR] winget not found.")
         return 1
 
     def on_line(line: str) -> None:
@@ -146,10 +146,10 @@ def upgrade_one(package_id: str, log: Callable[[str], None]) -> int:
 
 
 # --------------------------------------------------------------------------- #
-# Otomatik calisma gorevi (Gorev Zamanlayici)
+# Automatic run task (Task Scheduler)
 # --------------------------------------------------------------------------- #
 def launch_command() -> list[str]:
-    """Programi '--auto' ile baslatacak komut (derlenmis veya Python)."""
+    """Command that starts the program with '--auto' (compiled or Python)."""
     if system.is_compiled():
         return [system.self_exe(), "--auto"]
     pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
@@ -174,8 +174,8 @@ def task_exists() -> bool:
 
 def set_autorun(enabled: bool, log: Callable[[str], None]) -> bool:
     if not system.is_admin():
-        log("[HATA] Oturum açılışı görevi için yönetici yetkisi gerekir.")
+        log("[ERROR] The sign-in task requires administrator rights.")
         return False
     res = system.run(task_create_cmd() if enabled else task_delete_cmd(), timeout=30)
-    log(("[OK] " if res.ok else "[HATA] ") + (res.stdout.strip() or "schtasks"))
+    log(("[OK] " if res.ok else "[ERROR] ") + (res.stdout.strip() or "schtasks"))
     return res.ok

@@ -1,4 +1,4 @@
-"""Kalici ayarlar: %LOCALAPPDATA%\\mrd-cln\\settings.json"""
+"""Persistent settings: %LOCALAPPDATA%\\mrd-cln\\settings.json"""
 from __future__ import annotations
 
 import json
@@ -9,18 +9,21 @@ from typing import Any, Optional
 from . import paths
 
 DEFAULTS: dict[str, Any] = {
-    "theme": "Karanlık",
-    "glass": True,                    # Windows 11 cam (acrylic) efekti
-    "auto_optimize": False,           # Otomatik PC hizlandirma
-    "auto_interval_hours": 24,        # En sik kac saatte bir calissin
-    "auto_include_debloat": True,     # Otomatik modda Win11Debloat performans ayarlari
+    "theme": "Dark",
+    "glass": True,                    # Windows 11 glass (acrylic) effect
+    "auto_optimize": False,           # Automatic PC speed-up
+    "auto_interval_hours": 24,        # Minimum hours between runs
+    "auto_include_debloat": True,     # Win11Debloat performance tweaks in auto mode
     "last_auto_run": 0.0,
-    "dry_run": False,                 # Simulasyon modu: hicbir sey degistirilmez
-    "create_restore_point": True,     # Sistem degisikliginden once geri yukleme noktasi
-    "min_file_age_hours": 24,         # Bundan yeni gecici dosyalar silinmez
-    "clean_targets": None,            # None = varsayilan hedefler
-    "previous_power_scheme": None,    # Guc plani geri alma icin
+    "dry_run": False,                 # Dry run mode: nothing is changed
+    "create_restore_point": True,     # Restore point before system changes
+    "min_file_age_hours": 24,         # Temp files newer than this are kept
+    "clean_targets": None,            # None = default targets
+    "previous_power_scheme": None,    # For reverting the power plan
 }
+
+
+LEGACY_THEMES = {"Karanlık": "Dark", "Aydınlık": "Light", "Mor": "Purple", "Okyanus": "Ocean"}
 
 
 class Settings:
@@ -37,7 +40,11 @@ class Settings:
                     if k in DEFAULTS:
                         self.data[k] = v
         except (OSError, ValueError):
-            pass  # bozuk/eksik dosya: varsayilanlar
+            pass  # corrupt/missing file: defaults
+        # Theme names were Turkish before 0.9.2; keep the user's pick.
+        old = self.data.get("theme")
+        if old in LEGACY_THEMES:
+            self.data["theme"] = LEGACY_THEMES[old]
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,89 +1,89 @@
-# mrd cleaner — Teknik Dokümantasyon
+# mrd cleaner — Technical Documentation
 
-> Sürüm 0.9.0 · Python 3.12+ · Windows 10/11 · GPL-3.0
-> Win11Debloat entegrasyonu: [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT)
+> Version 0.9.0 · Python 3.12+ · Windows 10/11 · GPL-3.0
+> Win11Debloat integration: [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT)
 
-Bu belge projenin **nasıl çalıştığını**, **sistem dosyalarını nasıl koruduğunu** ve **nasıl test edildiğini** anlatır. Kullanıcı tanıtımı için [README.md](README.md) dosyasına bakın.
+This document explains **how the project works**, **how it protects system files** and **how it is tested**. For a user-facing introduction see [README.md](README.md).
 
 ---
 
-## 1. Genel bakış
+## 1. Overview
 
-mrd cleaner beş işi tek arayüzde toplar:
+mrd cleaner brings five jobs together in one interface:
 
-| Sekme | Ne yapar | Sisteme etkisi |
+| Tab | What it does | Effect on the system |
 |---|---|---|
-| **Temizlik** | Geçici dosyaları tarar ve siler | Yalnızca beyaz listedeki geçici klasörler |
-| **Hızlandır** | Sistemi analiz eder, öneri sunar, tek tıkla uygular | Öneriye göre (aşağıda) |
-| **Debloat** | Win11Debloat'un tüm ayarları ve uygulama kaldırma | Kayıt defteri + uygulamalar (yedekli) |
-| **Onarım** | SFC, DISM, geri yükleme noktası | Windows'un kendi onarım araçları |
-| **Güncellemeler** | `winget upgrade` | Uygulama güncellemeleri |
-| **Ayarlar** | Otomatik hızlandırma, simülasyon modu, güvenlik tercihleri | — |
+| **Cleanup** | Scans and deletes temporary files | Only allowlisted temp folders |
+| **Speed up** | Analyzes the system, offers suggestions, applies them in one click | Depends on the suggestion (below) |
+| **Debloat** | All Win11Debloat settings and app removal | Registry + apps (with backup) |
+| **Repair** | SFC, DISM, restore point | Windows' own repair tools |
+| **Updates** | `winget upgrade` | App updates |
+| **Settings** | Automatic speed-up, dry run mode, safety preferences | — |
 
-Çalıştırma modları:
+Run modes:
 
 ```bash
-python main.py             # grafik arayüz (varsayılan)
-python main.py --cli       # komut satırı menüsü
-python main.py --auto      # arayüzsüz otomatik hızlandırma (Görev Zamanlayıcı bunu çağırır)
-python main.py --dry-run   # simülasyon: hiçbir dosya silinmez, hiçbir ayar değişmez
+python main.py             # GUI (default)
+python main.py --cli       # command-line menu
+python main.py --auto      # automatic speed-up without a GUI (called by Task Scheduler)
+python main.py --dry-run   # dry run: no files deleted, no settings changed
 ```
 
 ---
 
-## 2. Klasör yapısı
+## 2. Folder layout
 
 ```
 mrd-cln/
-├── main.py                     Giriş noktası (--gui / --cli / --auto / --dry-run)
-├── builder.py                  Testleri çalıştırır, sonra Nuitka ile EXE derler
+├── main.py                     Entry point (--gui / --cli / --auto / --dry-run)
+├── builder.py                  Runs the tests, then builds the EXE with Nuitka
 ├── mrdcln/
-│   ├── safety.py               ★ Sistem dosyası koruma katmanı (tüm silmeler buradan geçer)
-│   ├── cleaner.py              Geçici dosya temizliği
-│   ├── optimizer.py            Sistem analizi, öneriler, otomatik hızlandırma
-│   ├── conflicts.py            Çakışan optimizasyon programlarının tespiti
-│   ├── debloat.py              Win11Debloat köprüsü (+ geri yükleme noktası)
-│   ├── regcheck.py             Win11Debloat .reg dosyalarını salt okunur karşılaştırır
-│   ├── maintenance.py          SFC/DISM, winget, Görev Zamanlayıcı
-│   ├── settings.py             Kalıcı ayarlar
-│   ├── system.py               Tek süreç başlatma noktası (shell yok, stdin boş)
-│   ├── paths.py                Uygulama/veri klasörleri
-│   ├── gui.py                  customtkinter arayüzü (kenar çubuğu + sayfalar)
-│   ├── widgets.py              CanvasList: tek tuvale çizilen, akıcı kayan liste
-│   └── glass.py                Windows 11 cam (acrylic) arka planı
+│   ├── safety.py               ★ System file protection layer (all deletions go through here)
+│   ├── cleaner.py              Temporary file cleanup
+│   ├── optimizer.py            System analysis, suggestions, automatic speed-up
+│   ├── conflicts.py            Detection of conflicting optimizer programs
+│   ├── debloat.py              Win11Debloat bridge (+ restore point)
+│   ├── regcheck.py             Compares Win11Debloat .reg files read-only
+│   ├── maintenance.py          SFC/DISM, winget, Task Scheduler
+│   ├── settings.py             Persistent settings
+│   ├── system.py               Single process launch point (no shell, empty stdin)
+│   ├── paths.py                App/data folders
+│   ├── gui.py                  customtkinter GUI (sidebar + pages)
+│   ├── widgets.py              CanvasList: a smooth-scrolling list drawn on a single canvas
+│   └── glass.py                Windows 11 glass (acrylic) background
 ├── vendor/
-│   ├── Win11Debloat/           Upstream'in BİREBİR kopyası (491 dosya)
-│   └── Win11Debloat.manifest.json   Her dosyanın SHA-256 özeti + upstream commit
-├── tools/vendor_manifest.py    Manifest yazma/doğrulama
-├── tests/                      pytest güvenlik ve işlev testleri
-└── .gitattributes              vendor/** için satır sonu dönüşümünü kapatır
+│   ├── Win11Debloat/           BYTE-IDENTICAL copy of upstream (491 files)
+│   └── Win11Debloat.manifest.json   SHA-256 of every file + upstream commit
+├── tools/vendor_manifest.py    Writes/verifies the manifest
+├── tests/                      pytest safety and functional tests
+└── .gitattributes              Turns off line-ending conversion for vendor/**
 ```
 
-Kullanıcı verileri `%LOCALAPPDATA%\mrd-cln\` altında tutulur:
-`settings.json`, `logs\`, `Win11Debloat\` (çalışma kopyası).
+User data lives under `%LOCALAPPDATA%\mrd-cln\`:
+`settings.json`, `logs\`, `Win11Debloat\` (working copy).
 
 ---
 
-## 3. Sistem dosyası koruması (`mrdcln/safety.py`)
+## 3. System file protection (`mrdcln/safety.py`)
 
-Uygulamadaki **her dosya silme** işlemi bu modülden geçer. Statik test (`tests/test_static_safety.py`) başka bir modülde `os.remove`, `shutil.rmtree` vb. çağrısı bulursa test başarısız olur.
+**Every file deletion** in the app goes through this module. A static test (`tests/test_static_safety.py`) fails if it finds `os.remove`, `shutil.rmtree` etc. in any other module.
 
-### 3.1 Kurallar
+### 3.1 Rules
 
-1. **Beyaz liste.** Yalnızca açıkça tanımlı temizlik köklerinin (*içindeki*) öğeler silinebilir. Kökün kendisi asla silinmez.
-2. **Kara liste (hard-protected).** Aşağıdakilerin içindeki hiçbir şey, beyaz listede olsa bile silinemez:
-   - `Windows\System32`, `SysWOW64`, `WinSxS`, `servicing`, `Boot`, `Fonts`, `Installer`, `assembly`, `Microsoft.NET`, `SystemApps`, `INF`, `SoftwareDistribution`, `Prefetch` ve diğer kritik Windows alt klasörleri
+1. **Allowlist.** Only items *inside* explicitly defined cleanup roots can be deleted. The root itself is never deleted.
+2. **Blocklist (hard-protected).** Nothing inside the following can be deleted, even if it is allowlisted:
+   - `Windows\System32`, `SysWOW64`, `WinSxS`, `servicing`, `Boot`, `Fonts`, `Installer`, `assembly`, `Microsoft.NET`, `SystemApps`, `INF`, `SoftwareDistribution`, `Prefetch` and other critical Windows subfolders
    - `Program Files`, `Program Files (x86)`, `System Volume Information`, `Recovery`, `EFI`
-   - Kullanıcı verileri: `Belgeler`, `Masaüstü`, `Resimler`, `Videolar`, `Müzik`, `İndirilenler`, `OneDrive`, `AppData\Roaming`
-3. **Kök doğrulama.** Bir temizlik kökü sürücü kökü, `Windows`, `Users`, `%USERPROFILE%`, `%ProgramData%`, `%LOCALAPPDATA%` gibi kritik bir yol olamaz ve kritik bir yolu kapsayamaz. Örneğin `%TEMP%` ortam değişkeni bozulup `C:\Windows\System32`'yi gösterirse temizlik **reddedilir**.
-4. **Link/junction takip edilmez.** Gerçek yol (`realpath`) izin verilen kökün dışına çıkıyorsa silme reddedilir. Junction'ın kendisi de silinmez, atlanır.
-5. **Yaş sınırı.** Varsayılan olarak son 24 saatte değişen dosyalar silinmez (kullanımda olabilirler).
-6. **Kullanımdaki dosyalar** sessizce atlanır.
-7. **Kapalı başarısızlık (fail-closed).** Erişilemeyen veya doğrulanamayan her yol "silinemez" kabul edilir.
+   - User data: `Documents`, `Desktop`, `Pictures`, `Videos`, `Music`, `Downloads`, `OneDrive`, `AppData\Roaming`
+3. **Root validation.** A cleanup root cannot be a critical path such as a drive root, `Windows`, `Users`, `%USERPROFILE%`, `%ProgramData%` or `%LOCALAPPDATA%`, and cannot contain one. For example, if the `%TEMP%` variable gets corrupted and points to `C:\Windows\System32`, cleanup is **rejected**.
+4. **Links/junctions are not followed.** If the real path (`realpath`) leaves the allowed root, the deletion is rejected. The junction itself is not deleted either; it is skipped.
+5. **Age limit.** By default, files changed in the last 24 hours are not deleted (they may be in use).
+6. **Files in use** are skipped silently.
+7. **Fail-closed.** Any path that can't be accessed or verified is treated as "not deletable".
 
-### 3.2 Temizlik hedefleri (`cleaner.py`)
+### 3.2 Cleanup targets (`cleaner.py`)
 
-| Kimlik | Konum | Varsayılan | Yönetici |
+| Id | Location | Default | Administrator |
 |---|---|---|---|
 | `user_temp` | `%TEMP%` | ✔ | |
 | `windows_temp` | `%SystemRoot%\Temp` | ✔ | ✔ |
@@ -91,73 +91,73 @@ Uygulamadaki **her dosya silme** işlemi bu modülden geçer. Statik test (`test
 | `wer_archive` / `wer_queue` | `%ProgramData%\Microsoft\Windows\WER\...` | ✔ | ✔ |
 | `d3d_cache` | `%LOCALAPPDATA%\D3DSCache` | ✔ | |
 | `thumb_cache` | `...\Explorer\thumbcache_*.db` | ✔ | |
-| `recycle_bin` | Windows API (`SHEmptyRecycleBinW`) | ✘ (onay ister) | |
+| `recycle_bin` | Windows API (`SHEmptyRecycleBinW`) | ✘ (asks for confirmation) | |
 
-**Bilerek dokunulmayanlar:** Windows Update önbelleği (devam eden güncellemeyi bozabilir), Prefetch (silmek açılışı yavaşlatır), kayıt defteri "temizliği" (kazancı yok, riski yüksek), tarayıcı verileri.
+**Deliberately left alone:** the Windows Update cache (could break an update in progress), Prefetch (deleting it slows down startup), registry "cleaning" (no gain, high risk), browser data.
 
 ---
 
-## 4. PC hızlandırma (`mrdcln/optimizer.py`)
+## 4. PC speed-up (`mrdcln/optimizer.py`)
 
-### 4.1 Analiz (salt okunur)
+### 4.1 Analysis (read-only)
 
-`collect_snapshot()` şunları okur, hiçbirini değiştirmez:
-RAM kullanımı, sistem diski boş alanı, temizlenebilir dosya boyutu, başlangıç uygulaması sayısı (Run anahtarları + Başlangıç klasörleri), açık kalma süresi, etkin güç planı, pil varlığı, Win11Debloat ayarlarının uygulanıp uygulanmadığı (`regcheck.py` Win11Debloat'un kendi `.reg` dosyalarını kayıt defteriyle karşılaştırır).
+`collect_snapshot()` reads the following and changes none of it:
+RAM usage, free space on the system drive, size of cleanable files, number of startup apps (Run keys + Startup folders), uptime, active power plan, presence of a battery, and whether Win11Debloat settings are applied (`regcheck.py` compares Win11Debloat's own `.reg` files against the registry).
 
-### 4.2 Öneriler
+### 4.2 Suggestions
 
-`suggest(snapshot)` saf bir fonksiyondur (yan etkisiz, test edilebilir):
+`suggest(snapshot)` is a pure function (no side effects, testable):
 
-| Öneri | Koşul | Eylem | Otomatik? |
+| Suggestion | Condition | Action | Automatic? |
 |---|---|---|---|
-| Gereksiz dosyaları temizle | ≥ 200 MB | Temizlik | ✔ |
-| Disk dolmak üzere | Boş alan < %15 | Depolama Algısı'nı açar | ✘ |
-| Güç tasarrufu açık | Güç planı = Güç tasarrufu | Dengeli plana geç | ✔ |
-| Yüksek performans | Masaüstü (pil yok) + Dengeli | Yüksek performans planı | ✘ |
-| Çok fazla başlangıç uygulaması | > 8 | Başlangıç ayarlarını açar | ✘ |
-| Yeniden başlatın | Açık kalma > 72 saat | Bilgi | ✘ |
-| Bellek kullanımı yüksek | RAM ≥ %85 | Görev Yöneticisi | ✘ |
-| Arka plan yükünü azalt | Performans ön ayarından uygulanmamış var | Win11Debloat | ✔ |
-| Görsel efektleri azalt | RAM ≤ 8 GB + efektler açık | Win11Debloat | ✘ |
+| Clean up junk files | ≥ 200 MB | Cleanup | ✔ |
+| Disk almost full | Free space < 15% | Opens Storage Sense | ✘ |
+| Power saver is on | Power plan = Power saver | Switch to Balanced | ✔ |
+| High performance | Desktop (no battery) + Balanced | High performance plan | ✘ |
+| Too many startup apps | > 8 | Opens startup settings | ✘ |
+| Restart your PC | Uptime > 72 hours | Info | ✘ |
+| High memory usage | RAM ≥ 85% | Task Manager | ✘ |
+| Reduce background load | Some performance preset settings not applied | Win11Debloat | ✔ |
+| Reduce visual effects | RAM ≤ 8 GB + effects on | Win11Debloat | ✘ |
 
-**Performans ön ayarı** (`debloat.PERFORMANCE_PRESET`): Telemetri, öneriler, Bing araması, kilit ekranı ipuçları, Edge reklamları, Copilot, Recall, Click to Do, AI servis otomatik başlatma, başlangıç gecikmesi, oyun kaydı (DVR), Teslim İyileştirme. Test, bu listedeki **her** ayarın Win11Debloat'ta bir geri alma (`Undo`) `.reg` dosyası olduğunu doğrular. Geri alınamayan ayarlar (örn. `DisableWidgets`, `DisableStoreSearchSuggestions`) bu yüzden listeye alınmadı.
+**Performance preset** (`debloat.PERFORMANCE_PRESET`): telemetry, suggestions, Bing search, lock screen tips, Edge ads, Copilot, Recall, Click to Do, AI service auto-start, startup delay, game recording (DVR), Delivery Optimization. A test verifies that **every** setting in this list has an undo (`Undo`) `.reg` file in Win11Debloat. Settings that can't be undone (e.g. `DisableWidgets`, `DisableStoreSearchSuggestions`) are left out for that reason.
 
-### 4.3 Otomatik hızlandırma
+### 4.3 Automatic speed-up
 
-Ayarlar → **Otomatik PC hızlandırma** açıldığında:
+When Settings → **Automatic PC speed-up** is turned on:
 
-1. **Çakışma denetimi** (aşağıda). Çakışan program varsa anahtar **açılmaz**, uyarı gösterilir.
-2. Uygulama her açıldığında (veya Görev Zamanlayıcı görevi oturum açılışında `--auto` ile) çalışır:
-   - Çakışma tekrar denetlenir; varsa **hiçbir şey yapılmaz** ve otomatik mod kapatılır.
-   - Son çalışmadan beri seçilen aralık (varsayılan 24 saat) geçmediyse çalışmaz.
-   - Yalnızca `auto_safe` öneriler uygulanır.
-   - Yönetici değilse yalnızca kullanıcı düzeyinde temizlik yapılır.
-   - Win11Debloat adımından önce geri yükleme noktası oluşturulur.
-3. Görev Zamanlayıcı görevi: `mrd-cln\AutoOptimize`, oturum açılışından 5 dk sonra, en yüksek yetkiyle. Ayarlar'dan açılıp kapatılır.
+1. **Conflict check** (below). If a conflicting program is present, the switch **does not turn on** and a warning is shown.
+2. It runs every time the app starts (or at sign-in via the Task Scheduler task with `--auto`):
+   - Conflicts are checked again; if any are found, **nothing is done** and automatic mode is turned off.
+   - If the chosen interval (default 24 hours) hasn't passed since the last run, it doesn't run.
+   - Only `auto_safe` suggestions are applied.
+   - Without administrator rights, only user-level cleanup is done.
+   - A restore point is created before the Win11Debloat step.
+3. Task Scheduler task: `mrd-cln\AutoOptimize`, 5 minutes after sign-in, with highest privileges. Turned on and off from Settings.
 
 ---
 
-## 5. Çakışan programlar (`mrdcln/conflicts.py`)
+## 5. Conflicting programs (`mrdcln/conflicts.py`)
 
-İki optimizasyon aracı aynı ayarları (güç planı, servisler, kayıt defteri) birbirinin üzerine yazar. Bu yüzden şu programlardan biri **kurulu** (Programlar ve Özellikler) veya **çalışıyor** (`tasklist`) ise otomatik hızlandırmaya izin verilmez:
+Two optimizers overwrite each other's settings (power plan, services, registry). So automatic speed-up is not allowed if one of these programs is **installed** (Programs and Features) or **running** (`tasklist`):
 
 CCleaner · IObit Advanced SystemCare · Wise Care 365 · Wise Game Booster · Razer Cortex · Glary Utilities · AVG TuneUp · Avast Cleanup · Ashampoo WinOptimizer · Auslogics BoostSpeed · Iolo System Mechanic · Advanced System Optimizer · Norton Utilities · Smart Game Booster · Microsoft PC Manager · Process Lasso · BleachBit · O&O ShutUp10 · Optimizer (hellzerg)
 
-Manuel işlemlerde (tek öneri uygulama, Debloat) çakışma varsa onay penceresinde **uyarı** gösterilir; karar kullanıcıya bırakılır. Listeye program eklemek için `KNOWN_OPTIMIZERS` demetine bir `KnownOptimizer` ekleyin.
+For manual actions (applying a single suggestion, Debloat), a **warning** is shown in the confirmation dialog if there is a conflict; the decision is left to the user. To add a program to the list, add a `KnownOptimizer` to the `KNOWN_OPTIMIZERS` tuple.
 
 ---
 
-## 6. Win11Debloat entegrasyonu (`mrdcln/debloat.py`)
+## 6. Win11Debloat integration (`mrdcln/debloat.py`)
 
-### 6.1 Birebir kopya
+### 6.1 Verbatim copy
 
-`vendor/Win11Debloat/` upstream deposunun (`3d8feef…`, sürüm 2026.10.30) **değiştirilmemiş** kopyasıdır: PowerShell betikleri, 13 dildeki çeviriler, `Regfiles` (+ `Undo`), WPF arayüz şemaları, Pester testleri, MIT lisansı.
+`vendor/Win11Debloat/` is an **unmodified** copy of the upstream repository (`3d8feef…`, version 2026.10.30): PowerShell scripts, translations in 13 languages, `Regfiles` (+ `Undo`), WPF UI schemas, Pester tests, MIT license.
 
-- `vendor/Win11Debloat.manifest.json` her dosyanın SHA-256 özetini tutar.
-- `.gitattributes` (`vendor/** -text`) Git'in satır sonlarını değiştirmesini engeller.
-- Hem normal test hem son bütünlük testi kopyanın birebir olduğunu doğrular.
+- `vendor/Win11Debloat.manifest.json` stores the SHA-256 of every file.
+- `.gitattributes` (`vendor/** -text`) stops Git from changing line endings.
+- Both a regular test and the final integrity test verify the copy is byte-identical.
 
-**Güncelleme:**
+**Updating:**
 
 ```bash
 git clone --depth 1 https://github.com/Raphire/Win11Debloat.git /tmp/w11d
@@ -166,21 +166,21 @@ python tools/vendor_manifest.py write <commit-sha>
 python -m pytest
 ```
 
-### 6.2 Nasıl çalıştırılır
+### 6.2 How it runs
 
-1. Arayüz özellikleri `Config/Features.json`, kategoriler, karşılıklı dışlayan seçenek grupları (`UiGroups`) ve Türkçe etiketler (`Config/Languages/tr-TR/*.json`) okunarak oluşturulur.
-2. Seçimler doğrulanır: yalnızca `Win11Debloat.ps1` `param()` bloğundaki gerçek `[switch]` parametreleri kabul edilir, uygulama kimlikleri `Apps.json`'da olmalıdır, aynı gruptan iki seçenek seçilemez.
-3. **Asla gönderilmeyen parametreler:** `-ForceRemoveEdge`, `-Sysprep`, `-User`, `-SkipRegistryBackup`, `-ReplaceStart*`, `-Config`, `-AppRemovalTarget`.
-4. Yönetici yetkisi denetlenir.
-5. **Geri yükleme noktası mrd-cln tarafından ÖNCE oluşturulur.** Win11Debloat sessiz modda nokta oluşturamazsa devam eder; mrd-cln ise oluşturamazsa **durur** (çıkış kodu 6). Son 24 saatte oluşturulmuş bir nokta varsa o kabul edilir (Windows sınırı).
-6. Betik `%LOCALAPPDATA%\mrd-cln\Win11Debloat\` çalışma kopyasından `powershell.exe -File Win11Debloat.ps1 -Silent -LogPath … -<Ayarlar> [-RemoveApps -Apps …]` olarak çalıştırılır. stdin boş bağlanır: beklenmedik bir soru çıkarsa cevap "hayır" olur, işlem kilitlenmez.
-7. Win11Debloat kendi kayıt defteri yedeğini alır (`%LOCALAPPDATA%\Win11Debloat\Backups`). Geri almak için **Orijinal Win11Debloat arayüzü → Yedekten geri yükle** kullanılır.
+1. GUI features are built by reading `Config/Features.json`, the categories, mutually exclusive option groups (`UiGroups`) and the English labels (`Config/Languages/en-US/*.json`).
+2. Selections are validated: only real `[switch]` parameters from the `param()` block of `Win11Debloat.ps1` are accepted, app ids must exist in `Apps.json`, and two options from the same group can't be selected together.
+3. **Parameters that are never sent:** `-ForceRemoveEdge`, `-Sysprep`, `-User`, `-SkipRegistryBackup`, `-ReplaceStart*`, `-Config`, `-AppRemovalTarget`.
+4. Administrator rights are checked.
+5. **The restore point is created FIRST, by mrd-cln.** In silent mode Win11Debloat carries on if it can't create one; mrd-cln **stops** instead (exit code 6). A restore point created in the last 24 hours is accepted (a Windows limit).
+6. The script runs from the working copy in `%LOCALAPPDATA%\mrd-cln\Win11Debloat\` as `powershell.exe -File Win11Debloat.ps1 -Silent -LogPath … -<Settings> [-RemoveApps -Apps …]`. stdin is connected to nothing: if an unexpected prompt appears, the answer is "no" and the process doesn't hang.
+7. Win11Debloat takes its own registry backup (`%LOCALAPPDATA%\Win11Debloat\Backups`). To undo, use **Original Win11Debloat GUI → Restore from backup**.
 
-**Riskli olarak işaretlenen ayarlar** (⚠, otomatik modda asla kullanılmaz): BitLocker otomatik şifreleme, sürücü güncellemeleri, Cihazımı Bul, Depolama Algısı, tüm kullanıcıların Başlat menüsü, Modern Standby ağı, Sandbox/WSL kurulumu.
+**Settings marked as risky** (⚠, never used in automatic mode): BitLocker auto-encryption, driver updates, Find My Device, Storage Sense, the Start menu for all users, Modern Standby networking, installing Sandbox/WSL.
 
 ---
 
-## 7. Testler
+## 7. Tests
 
 ```bash
 python -m venv .venv
@@ -188,71 +188,71 @@ python -m venv .venv
 .venv\Scripts\python -m pytest -v
 ```
 
-### 7.1 Test güvenlik ağı (`tests/conftest.py`)
+### 7.1 Test safety net (`tests/conftest.py`)
 
-Testler **gerçek sisteme hiçbir şey yapamaz**:
+Tests **can't do anything to the real system**:
 
-| Koruma | Nasıl |
+| Protection | How |
 |---|---|
-| Süreç başlatma | `mrdcln.system._popen` ve `os.startfile` engellenir; ihtiyaç duyan testler sahte komut çalıştırıcı kullanır |
-| Dosya silme | `os.remove/unlink/rmdir`, `shutil.rmtree` pytest geçici klasörü dışında engellenir |
-| Kayıt defteri | `winreg.SetValue*/CreateKey*/DeleteKey*/DeleteValue` engellenir |
-| Geri Dönüşüm Kutusu | Boşaltma engellenir |
-| Kullanıcı verisi | `%LOCALAPPDATA%` geçici klasöre yönlendirilir |
+| Starting processes | `mrdcln.system._popen` and `os.startfile` are blocked; tests that need them use a fake command runner |
+| Deleting files | `os.remove/unlink/rmdir` and `shutil.rmtree` are blocked outside the pytest temp folder |
+| Registry | `winreg.SetValue*/CreateKey*/DeleteKey*/DeleteValue` are blocked |
+| Recycle Bin | Emptying it is blocked |
+| User data | `%LOCALAPPDATA%` is redirected to a temp folder |
 
-Engellenen her girişim kaydedilir ve testi başarısız yapar. `tests/test_guard.py` bu engellemelerin gerçekten çalıştığını doğrular.
+Every blocked attempt is recorded and fails the test. `tests/test_guard.py` verifies that this blocking actually works.
 
-### 7.2 Son test: sistem bütünlüğü
+### 7.2 Final test: system integrity
 
-Oturum başında **salt okunur** bir anlık görüntü alınır; `tests/test_zz_final_system_integrity.py` (`@pytest.mark.final`) **her zaman en son** çalışır ve karşılaştırır:
+A **read-only** snapshot is taken at the start of the session; `tests/test_zz_final_system_integrity.py` (`@pytest.mark.final`) **always runs last** and compares:
 
-- 13 kritik Windows dosyası (boyut + değiştirilme zamanı; `ntdll.dll`, `kernel32.dll`, `cmd.exe`, `hosts` için SHA-256)
-- `System32\drivers`, `WindowsPowerShell`, `Fonts` klasörlerindeki dosya sayısı
-- Win11Debloat'un değiştirebileceği **tüm** kayıt defteri değerleri (~230 değer) + HKCU/HKLM `Run` anahtarları
-- Etkin güç planı ve `mrd-cln\AutoOptimize` görevinin varlığı
-- Gerçek `%TEMP%` içine bırakılan 90 günlük **kanarya dosyası** (gerçek bir temizlik çalışsaydı silinirdi)
-- `vendor/Win11Debloat` birebirliği
+- 13 critical Windows files (size + modification time; SHA-256 for `ntdll.dll`, `kernel32.dll`, `cmd.exe`, `hosts`)
+- File counts in the `System32\drivers`, `WindowsPowerShell` and `Fonts` folders
+- **All** registry values Win11Debloat could change (~230 values) + the HKCU/HKLM `Run` keys
+- The active power plan and whether the `mrd-cln\AutoOptimize` task exists
+- A 90-day-old **canary file** placed in the real `%TEMP%` (a real cleanup run would delete it)
+- That `vendor/Win11Debloat` is byte-identical
 
-Tek bir fark bile testi başarısız yapar. Not: `System32\config\SYSTEM` ve `SOFTWARE` kayıt defteri dosyaları yönetici olmadan okunamaz; standart kullanıcıyla çalışırken bunlar yalnızca "erişilemez" olarak karşılaştırılır.
+A single difference fails the test. Note: the `System32\config\SYSTEM` and `SOFTWARE` registry hives can't be read without administrator rights; when running as a standard user they are only compared as "inaccessible".
 
-### 7.3 Test dosyaları
+### 7.3 Test files
 
-| Dosya | Kapsam |
+| File | Coverage |
 |---|---|
-| `test_safety.py` | Gerçek sistem yolları silinemez, `..` kaçışı, junction/symlink kaçışı, ele geçirilmiş ortam değişkenleri, yaş sınırı, simülasyon |
-| `test_cleaner.py` | Gerçek temizlik akışı, `%TEMP%=System32` saldırısı, desenli hedefler |
-| `test_debloat.py` | Birebir kopya, MIT lisansı, parametre enjeksiyonu, engelli parametreler, geri yükleme noktası olmadan durma, komut sırası |
-| `test_optimizer.py` | Öneri kuralları, çakışma tespiti (yanlış pozitif yok), otomatik modun engellenmesi, aralık, yönetici olmayan mod, ayarlar |
-| `test_static_safety.py` | Kaynak kodda `shell=True`, `bcdedit`, `takeown`, `reg delete`, `vssadmin`, `Remove-Item`… yok; silme sadece `safety.py`'de |
-| `test_gui.py` | Tüm sekmeler/temalar, gerçek tıklama olaylarıyla liste etkileşimi, radyo grubu dışlaması, uygulama arama, kategoriye kaydırma, çakışmada otomatik anahtarın açılmaması, Türkçe büyük harf |
-| `test_guard.py` | Test güvenlik ağının kendisi |
-| `test_zz_final_system_integrity.py` | **Son test:** sistem değişmedi |
+| `test_safety.py` | Real system paths can't be deleted, `..` escapes, junction/symlink escapes, hijacked environment variables, age limit, dry run |
+| `test_cleaner.py` | Real cleanup flow, the `%TEMP%=System32` attack, pattern targets |
+| `test_debloat.py` | Verbatim copy, MIT license, parameter injection, blocked parameters, stopping without a restore point, command order |
+| `test_optimizer.py` | Suggestion rules, conflict detection (no false positives), blocking of automatic mode, interval, non-administrator mode, settings |
+| `test_static_safety.py` | No `shell=True`, `bcdedit`, `takeown`, `reg delete`, `vssadmin`, `Remove-Item`… in the source; deletion only in `safety.py` |
+| `test_gui.py` | All tabs/themes, list interaction with real click events, radio group exclusivity, app search, scrolling to a category, the auto switch staying off on conflict, plain upper-case list headers |
+| `test_guard.py` | The test safety net itself |
+| `test_zz_final_system_integrity.py` | **Final test:** the system didn't change |
 
-`builder.py` derlemeden önce tüm testleri ve vendor doğrulamasını çalıştırır; biri bile başarısızsa EXE üretilmez.
+`builder.py` runs all tests and the vendor verification before building; if even one fails, no EXE is produced.
 
 ---
 
-## 8. Derleme
+## 8. Building
 
 ```bash
 python builder.py
 ```
 
-Nuitka `--onefile` ile `derlenmis_program\main.exe` üretir. `vendor/` ve `appicon/` EXE'ye gömülür, EXE yönetici izni ister (`--windows-uac-admin`). Onefile geçici klasörü program kapanınca silindiği için Win11Debloat `%LOCALAPPDATA%\mrd-cln\Win11Debloat\` altına kopyalanıp oradan çalıştırılır (kopya manifest özetiyle damgalanır).
+Nuitka `--onefile` produces `derlenmis_program\main.exe`. `vendor/` and `appicon/` are embedded in the EXE, and the EXE asks for administrator rights (`--windows-uac-admin`). Because the onefile temp folder is deleted when the program exits, Win11Debloat is copied to `%LOCALAPPDATA%\mrd-cln\Win11Debloat\` and run from there (the copy is stamped with the manifest hash).
 
 ---
 
-## 9. Arayüz
+## 9. Interface
 
-- **Yerleşim:** Solda gezinme çubuğu (Segoe Fluent simgeleri), sağda sayfa. Sayfalar kaydırma gerektirmeyecek şekilde yerleşir; liste ve log alanları kalan yüksekliği doldurur.
-- **Yazı tipi:** Windows 11'in *Segoe UI Variable* ailesi (başlıklar Display, metin Text), loglar *Cascadia Mono*. Yoksa Segoe UI / Consolas kullanılır. Pencere DPI farkındalığıyla açılır (bulanık yazı olmaz).
-- **Kaydırma:** customtkinter'in kaydırılabilir çerçevesi her satır için ayrı bir yerel pencere oluşturur; yüzlerce satırda kaydırırken yazılar kayar ve üst üste biner. Bu yüzden tüm uzun listeler (`widgets.CanvasList`) **tek bir tk.Canvas üzerine çizilir**: onay kutusu, radyo, anahtar ve "Uygula" düğmesi tuval öğeleridir. Kaydırma tek bir boyama işlemidir, yazılar her karede keskindir.
-- **Cam efekti (`glass.py`):** Windows 11 22H2+ üzerinde, koyu temalarda. Pencere zemini bir anahtar renkle boyanıp saydam yapılır ve DWM acrylic arka planı açılır. Kartların arasındaki boşluklar bulanık cam olur, kartlar **tamamen opak** kalır, böylece yazı kontrastı arka plandan etkilenmez. Tema sayfasından kapatılabilir; açık temada ve eski Windows'ta düz renk kullanılır. Not: renk anahtarı tekniği nedeniyle kartlar arasındaki ince boşluklara yapılan tıklamalar arkadaki pencereye geçer.
-- **İş parçacıkları:** Uzun işlemler arka planda çalışır; arayüz güncellemeleri bir kuyruk üzerinden ana iş parçacığında yapılır (Tkinter thread-safe değildir).
+- **Layout:** navigation bar on the left (Segoe Fluent icons), page on the right. Pages are laid out so they don't need scrolling; list and log areas fill the remaining height.
+- **Fonts:** Windows 11's *Segoe UI Variable* family (Display for headings, Text for body), *Cascadia Mono* for logs. Falls back to Segoe UI / Consolas. The window opens DPI-aware (no blurry text).
+- **Scrolling:** customtkinter's scrollable frame creates a separate native window for every row; with hundreds of rows, text slides and overlaps while scrolling. So all long lists (`widgets.CanvasList`) are **drawn on a single tk.Canvas**: checkboxes, radios, switches and "Apply" buttons are canvas items. Scrolling is a single paint, and text stays sharp in every frame.
+- **Glass effect (`glass.py`):** on Windows 11 22H2+, in dark themes. The window background is painted with a key color and made transparent, and the DWM acrylic backdrop is turned on. The gaps between cards become blurred glass while the cards stay **fully opaque**, so text contrast isn't affected by the background. It can be turned off on the Theme page; light themes and older Windows use a solid color. Note: because of the color-key technique, clicks on the thin gaps between cards pass through to the window behind.
+- **Threads:** long operations run in the background; UI updates go through a queue on the main thread (Tkinter isn't thread-safe).
 
 ---
 
-## 10. Lisans
+## 10. License
 
 - mrd cleaner: **GPL-3.0** ([LICENSE](LICENSE))
-- Win11Debloat: **MIT**, © Raphire ([vendor/Win11Debloat/LICENSE](vendor/Win11Debloat/LICENSE)). MIT, GPL-3.0 ile uyumludur; telif ve lisans bildirimi korunmuştur.
+- Win11Debloat: **MIT**, © Raphire ([vendor/Win11Debloat/LICENSE](vendor/Win11Debloat/LICENSE)). MIT is compatible with GPL-3.0; the copyright and license notices are preserved.

@@ -1,9 +1,9 @@
-"""Win11Debloat (https://github.com/Raphire/Win11Debloat, MIT) koprusu.
+"""Win11Debloat (https://github.com/Raphire/Win11Debloat, MIT) bridge.
 
-Win11Debloat `vendor/Win11Debloat` altinda upstream ile BIREBIR tutulur
-(bkz. vendor/Win11Debloat.manifest.json). Bu modul o dosyalara dokunmaz;
-sadece yapilandirma JSON'larini okur ve PowerShell betigini dogrulanmis
-parametrelerle calistirir.
+Win11Debloat is kept BYTE-IDENTICAL to upstream under `vendor/Win11Debloat`
+(see vendor/Win11Debloat.manifest.json). This module never touches those files;
+it only reads the configuration JSON and runs the PowerShell script with
+validated parameters.
 """
 from __future__ import annotations
 
@@ -18,31 +18,31 @@ from typing import Callable, Iterable, Optional
 
 from . import paths, system
 
-# Win11Debloat kontrol parametreleri: GUI'de ozellik olarak gosterilmez.
+# Win11Debloat control parameters: not shown as features in the GUI.
 CONTROL_PARAMS = {
     "CLI", "Silent", "Sysprep", "LogPath", "Language", "User", "SkipExplorerRestart",
     "SkipRegistryBackup", "RunDefaults", "RunDefaultsLite", "RunSavedSettings", "Config",
     "AppRemovalTarget", "CreateRestorePoint", "Apps", "RemoveApps",
 }
-# Bizim arayuzden ASLA gonderilmeyen parametreler.
-#  - ForceRemoveEdge: upstream'in de "NOT RECOMMENDED" dedigi, etkilesimli soru soran islem.
-#  - ReplaceStart*: dosya yolu alan string parametreler.
-#  - Sysprep/User/SkipRegistryBackup: varsayilan kullanici/yedeksiz calisma.
+# Parameters our GUI NEVER sends.
+#  - ForceRemoveEdge: interactive operation that upstream itself marks "NOT RECOMMENDED".
+#  - ReplaceStart*: string parameters that take a file path.
+#  - Sysprep/User/SkipRegistryBackup: default-user / no-backup runs.
 BLOCKED_PARAMS = {"ForceRemoveEdge", "ReplaceStart", "ReplaceStartAllUsers", "Sysprep", "User",
                   "SkipRegistryBackup", "Config", "AppRemovalTarget"}
-# Guvenlik/kurtarma ozelligini zayiflatan ayarlar: arayuzde uyari ile gosterilir,
-# otomatik hizlandirmada asla kullanilmaz.
+# Settings that weaken a security/recovery feature: shown with a warning in the GUI,
+# never used by automatic speed-up.
 RISKY_FEATURES = {
-    "DisableBitlockerAutoEncryption": "Disk şifrelemenin otomatik açılmasını engeller.",
-    "DisableDriverUpdates": "Windows Update sürücü güncellemelerini durdurur.",
-    "DisableFindMyDevice": "Kayıp cihaz bulma özelliğini kapatır.",
-    "DisableStorageSense": "Otomatik disk temizliğini kapatır.",
-    "ClearStartAllUsers": "TÜM kullanıcıların Başlat menüsünü temizler.",
-    "DisableModernStandbyNetworking": "Uyku modunda ağ bağlantısını keser.",
-    "EnableWindowsSandbox": "İsteğe bağlı Windows özelliği kurar (yeniden başlatma).",
-    "EnableWindowsSubsystemForLinux": "İsteğe bağlı Windows özelliği kurar (yeniden başlatma).",
+    "DisableBitlockerAutoEncryption": "Prevents disk encryption from turning on automatically.",
+    "DisableDriverUpdates": "Stops driver updates through Windows Update.",
+    "DisableFindMyDevice": "Turns off Find My Device.",
+    "DisableStorageSense": "Turns off automatic disk cleanup.",
+    "ClearStartAllUsers": "Clears the Start menu for ALL users.",
+    "DisableModernStandbyNetworking": "Cuts the network connection during sleep.",
+    "EnableWindowsSandbox": "Installs an optional Windows feature (restart required).",
+    "EnableWindowsSubsystemForLinux": "Installs an optional Windows feature (restart required).",
 }
-# Hizlandirma icin guvenli kabul edilen, geri alinabilir (Undo .reg'i olan) ayarlar.
+# Settings considered safe for speed-up and reversible (they have an Undo .reg).
 PERFORMANCE_PRESET = (
     "DisableTelemetry", "DisableSuggestions", "DisableBing",
     "DisableLockscreenTips", "DisableEdgeAds", "DisableCopilot", "DisableRecall",
@@ -86,7 +86,7 @@ class FeatureGroup:
     category_id: str
     label: str
     tooltip: str
-    options: list[tuple[str, str]] = field(default_factory=list)  # (feature_id, etiket)
+    options: list[tuple[str, str]] = field(default_factory=list)  # (feature_id, label)
 
 
 @dataclass
@@ -97,7 +97,7 @@ class App:
     recommendation: str   # safe | optional | unsafe
     selected_by_default: bool
     method: str
-    aliases: tuple[str, ...] = ()   # ayni uygulamanin tum kimlikleri (ilki = id)
+    aliases: tuple[str, ...] = ()   # all ids of the same app (first = id)
 
 
 def _load_json(path: Path) -> dict:
@@ -105,7 +105,7 @@ def _load_json(path: Path) -> dict:
 
 
 class Win11Debloat:
-    def __init__(self, vendor_dir: Path = paths.VENDOR_DIR, language: str = "tr-TR"):
+    def __init__(self, vendor_dir: Path = paths.VENDOR_DIR, language: str = "en-US"):
         self.dir = Path(vendor_dir)
         self.script = self.dir / "Win11Debloat.ps1"
         self.language = language
@@ -199,36 +199,36 @@ class Win11Debloat:
         app_list = list(dict.fromkeys(apps))
         for f in feats:
             if f in BLOCKED_PARAMS or f in CONTROL_PARAMS:
-                raise ValueError(f"Bu parametre mrd-cln üzerinden gönderilemez: {f}")
+                raise ValueError(f"This parameter cannot be sent through mrd-cln: {f}")
             if f not in self.features and f not in ("RemoveGamingApps", "RemoveHPApps"):
-                raise ValueError(f"Bilinmeyen Win11Debloat özelliği: {f!r}")
+                raise ValueError(f"Unknown Win11Debloat feature: {f!r}")
             if f not in self.switch_params:
-                raise ValueError(f"Win11Debloat bu parametreyi tanımıyor: {f!r}")
+                raise ValueError(f"Win11Debloat does not recognize this parameter: {f!r}")
         seen_groups = {}
         for f in feats:
             g = self.features[f].group_id if f in self.features else None
             if g:
                 if g in seen_groups:
-                    raise ValueError(f"Aynı gruptan iki seçenek seçilemez: {seen_groups[g]} / {f}")
+                    raise ValueError(f"Cannot select two options from the same group: {seen_groups[g]} / {f}")
                 seen_groups[g] = f
         for a in app_list:
             if not _APP_ID_RE.match(a) or a not in self.apps:
-                raise ValueError(f"Bilinmeyen uygulama kimliği: {a!r}")
+                raise ValueError(f"Unknown app id: {a!r}")
         return feats, app_list
 
     # -------------------------------------------------------------- command
     def build_command(self, features: Iterable[str], apps: Iterable[str] = (), *,
                       script_path: Optional[Path] = None, log_dir: Optional[Path] = None) -> list[str]:
-        """Win11Debloat'u sessiz modda calistiracak komut listesi.
+        """Command list that runs Win11Debloat in silent mode.
 
-        Geri yukleme noktasi mrd-cln tarafindan ONCEDEN olusturulur (bkz.
-        `run`), cunku Win11Debloat sessiz modda nokta olusturamazsa devam eder.
-        Kayit defteri yedegi Win11Debloat tarafindan her zaman alinir
-        (-SkipRegistryBackup asla gonderilmez).
+        The restore point is created BEFOREHAND by mrd-cln (see `run`),
+        because in silent mode Win11Debloat carries on if it can't create one.
+        Win11Debloat always takes a registry backup
+        (-SkipRegistryBackup is never sent).
         """
         feats, app_list = self.validate(features, apps)
         if not feats and not app_list:
-            raise ValueError("Hiçbir değişiklik seçilmedi.")
+            raise ValueError("No changes selected.")
         cmd = [system.windows_powershell(), "-NoProfile", "-ExecutionPolicy", "Bypass",
                "-File", str(script_path or self.script), "-Silent"]
         if log_dir:
@@ -238,21 +238,21 @@ class Win11Debloat:
             all_ids = [i for a in app_list for i in (self.apps[a].aliases or (a,))]
             for i in all_ids:
                 if not _APP_ID_RE.match(i):
-                    raise ValueError(f"Geçersiz uygulama kimliği: {i!r}")
+                    raise ValueError(f"Invalid app id: {i!r}")
             cmd += ["-RemoveApps", "-Apps", ",".join(dict.fromkeys(all_ids))]
         return cmd
 
     def gui_command(self, script_path: Optional[Path] = None) -> list[str]:
-        """Win11Debloat'un kendi (orijinal) WPF arayuzu."""
+        """Win11Debloat's own (original) WPF GUI."""
         return [system.windows_powershell(), "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", str(script_path or self.script)]
 
     # -------------------------------------------------------------- runtime
     def runtime_copy(self) -> Path:
-        """Betigi %LOCALAPPDATA%\\mrd-cln\\Win11Debloat altina kopyalar.
+        """Copies the script to %LOCALAPPDATA%\\mrd-cln\\Win11Debloat.
 
-        Derlenmis (onefile) surumde gecici klasor program kapaninca silinir;
-        kalici kopya bunu onler. Kopya manifest ile dogrulanir.
+        In the compiled (onefile) build the temp folder is deleted when the
+        program exits; a persistent copy avoids that. The copy is checked against the manifest.
         """
         target = paths.data_dir() / "Win11Debloat"
         stamp = target / ".mrdcln-stamp"
@@ -260,10 +260,10 @@ class Win11Debloat:
         if stamp.exists() and stamp.read_text(encoding="utf-8").strip() == want:
             return target / "Win11Debloat.ps1"
         if target.exists():
-            # safety-reviewed: yalnizca kendi veri klasorumuz (%LOCALAPPDATA%\mrd-cln\Win11Debloat)
+            # safety-reviewed: only our own data folder (%LOCALAPPDATA%\mrd-cln\Win11Debloat)
             from .safety import is_within, is_hard_protected
             if not is_within(target, paths.data_dir(), strict=True) or is_hard_protected(target):
-                raise RuntimeError(f"Beklenmeyen hedef klasör: {target}")
+                raise RuntimeError(f"Unexpected target folder: {target}")
             shutil.rmtree(target)
         shutil.copytree(self.dir, target)
         stamp.write_text(want, encoding="utf-8")
@@ -271,7 +271,7 @@ class Win11Debloat:
 
 
 def verify_vendor(vendor_dir: Path = paths.VENDOR_DIR, manifest: Path = paths.VENDOR_MANIFEST) -> list[str]:
-    """Upstream ile birebirlik kontrolu. Farkli dosyalarin listesini dondurur."""
+    """Checks the copy is identical to upstream. Returns the list of differing files."""
     data = json.loads(Path(manifest).read_text(encoding="utf-8"))
     current = {}
     base = Path(vendor_dir)
@@ -282,7 +282,7 @@ def verify_vendor(vendor_dir: Path = paths.VENDOR_DIR, manifest: Path = paths.VE
 
 
 # --------------------------------------------------------------------------- #
-# Geri yukleme noktasi
+# Restore point
 # --------------------------------------------------------------------------- #
 RESTORE_POINT_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
@@ -300,35 +300,35 @@ try {
 
 
 def create_restore_point(description: str = "mrd-cln", log: Callable[[str], None] = print) -> bool:
-    """Geri yukleme noktasi olusturur. Son 24 saatte varsa onu kabul eder."""
+    """Creates a restore point. Accepts an existing one from the last 24 hours."""
     safe_desc = re.sub(r"[^A-Za-z0-9 _\-]", "", description)[:60] or "mrd-cln"
     res = system.run(system.powershell_cmd(RESTORE_POINT_SCRIPT.replace("__DESC__", safe_desc)), timeout=600)
     out = res.stdout.strip()
     if res.ok and "CREATED" in out:
-        log("[OK] Sistem geri yükleme noktası oluşturuldu.")
+        log("[OK] System restore point created.")
         return True
     if res.ok and "RECENT" in out:
-        log("[OK] Son 24 saat içinde oluşturulmuş bir geri yükleme noktası zaten var.")
+        log("[OK] A restore point from the last 24 hours already exists.")
         return True
-    log(f"[HATA] Geri yükleme noktası oluşturulamadı: {out or res.returncode}")
+    log(f"[ERROR] Could not create a restore point: {out or res.returncode}")
     return False
 
 
 def run(bridge: Win11Debloat, features: Iterable[str], apps: Iterable[str] = (), *,
         restore_point: bool = True, dry_run: bool = False, log: Callable[[str], None] = print) -> int:
-    """Secilen Win11Debloat ayarlarini uygular. Cikis kodu dondurur."""
+    """Applies the selected Win11Debloat settings. Returns the exit code."""
     feats, app_list = bridge.validate(features, apps)
     if dry_run:
-        log("[SİMÜLASYON] Win11Debloat şu parametrelerle çalışacaktı:")
+        log("[DRY RUN] Win11Debloat would run with these parameters:")
         log("  " + " ".join(f"-{f}" for f in feats) + (f" -RemoveApps -Apps {','.join(app_list)}" if app_list else ""))
         return 0
     if not system.is_admin():
-        log("[HATA] Win11Debloat yönetici yetkisi gerektirir. Uygulamayı yönetici olarak başlatın.")
+        log("[ERROR] Win11Debloat requires administrator rights. Start the app as administrator.")
         return 5
     if restore_point and not create_restore_point("mrd-cln Win11Debloat", log):
-        log("[DURDURULDU] Geri yükleme noktası olmadan değişiklik yapılmadı.")
+        log("[STOPPED] No changes were made without a restore point.")
         return 6
     script = bridge.runtime_copy()
     cmd = bridge.build_command(feats, app_list, script_path=script, log_dir=paths.logs_dir())
-    log("[BİLGİ] Win11Debloat çalışıyor (kayıt defteri yedeği otomatik alınır)...")
+    log("[INFO] Win11Debloat is running (a registry backup is taken automatically)...")
     return system.stream(cmd, log, timeout=3600)

@@ -1,11 +1,11 @@
-"""Derlenmis (Nuitka onefile) EXE'de kalici yol kullanilir, %TEMP% kopyasi degil."""
+"""A compiled (Nuitka onefile) EXE uses its permanent path, not the %TEMP% copy."""
 import os
 import sys
 
 from mrdcln import maintenance, system
 
 TEMP_COPY = r"C:\Users\x\AppData\Local\Temp\onefile_1234_5678\main.exe"
-REAL_EXE = r"C:\Programlar\mrd-cln\main.exe"
+REAL_EXE = r"C:\Programs\mrd-cln\main.exe"
 
 
 def _fake_onefile(monkeypatch):

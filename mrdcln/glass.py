@@ -1,15 +1,15 @@
-"""Windows 11 cam (acrylic/Mica) pencere arka plani.
+"""Windows 11 glass (acrylic/Mica) window background.
 
-DWM'e pencerenin arka planini sistem "backdrop"u (bulanik acrylic) ile
-cizmesini soyler. Pencere zemini bir anahtar renkle (GLASS_BG) boyanir ve
-bu renk saydam yapilir: kartlarin arasindaki bosluklar bulanik cam olur,
-kartlar ise TAMAMEN OPAK kalir; yazilar her arka planda okunur.
+Tells DWM to draw the window background with the system "backdrop" (blurred
+acrylic). The window ground is painted with a key color (GLASS_BG) and that
+color is made transparent: the gaps between cards become frosted glass,
+while the cards stay FULLY OPAQUE, so text is readable on any background.
 
-(Siyah zemin + DwmExtendFrame tek basina kullanilsaydi GDI pikselleri
-alfa=0 oldugu icin tum kartlar da arka planla toplanip soluk gorunurdu.)
+(With a black ground + DwmExtendFrame alone, GDI pixels have alpha=0, so
+every card would be blended with the background and look washed out.)
 
-Yalnizca pencerenin kendi gorunumunu degistirir (DwmSetWindowAttribute),
-sisteme kalici hicbir sey yazmaz. Desteklenmeyen surumlerde sessizce kapanir.
+Only changes the window's own appearance (DwmSetWindowAttribute) and never
+writes anything permanent to the system. Silently turns off on unsupported versions.
 """
 from __future__ import annotations
 
@@ -18,12 +18,12 @@ from ctypes import wintypes
 
 from . import system
 
-GLASS_BG = "#010203"   # anahtar renk: bu renkteki pikseller cam olur
+GLASS_BG = "#010203"   # key color: pixels of this color become glass
 
 DWMWA_USE_IMMERSIVE_DARK_MODE = 20
 DWMWA_WINDOW_CORNER_PREFERENCE = 33
 DWMWA_SYSTEMBACKDROP_TYPE = 38
-DWMSBT_NONE, DWMSBT_MAINWINDOW, DWMSBT_TRANSIENTWINDOW = 1, 2, 3   # yok, Mica, Acrylic
+DWMSBT_NONE, DWMSBT_MAINWINDOW, DWMSBT_TRANSIENTWINDOW = 1, 2, 3   # none, Mica, Acrylic
 
 
 class MARGINS(ctypes.Structure):
@@ -31,7 +31,7 @@ class MARGINS(ctypes.Structure):
 
 
 def supported() -> bool:
-    """Sistem backdrop'u Windows 11 22H2 (build 22621) ve sonrasinda var."""
+    """The system backdrop exists on Windows 11 22H2 (build 22621) and later."""
     return system.IS_WINDOWS and system.windows_build() >= 22621
 
 
@@ -49,7 +49,7 @@ def dark_titlebar(window, dark: bool = True) -> None:
     if system.IS_WINDOWS:
         try:
             _set(_hwnd(window), DWMWA_USE_IMMERSIVE_DARK_MODE, 1 if dark else 0)
-            _set(_hwnd(window), DWMWA_WINDOW_CORNER_PREFERENCE, 2)  # yuvarlak koseler
+            _set(_hwnd(window), DWMWA_WINDOW_CORNER_PREFERENCE, 2)  # rounded corners
         except Exception:
             pass
 
