@@ -325,8 +325,14 @@ class CanvasList(ctk.CTkFrame):
 
     def _popup_choice(self, it: Item, event) -> None:
         p, f = self.palette(), self.fonts
-        menu = tk.Menu(self, tearoff=0, bg=p["card2"], fg=p["text"], activebackground=p["accent"],
-                       activeforeground="#ffffff", bd=0, relief="flat", font=f["body"])
+        # tek menu yeniden kullanilir (her tiklamada yeni tk.Menu olusturup sizdirmamak icin);
+        # renkler her acilista guncellenir ki tema degisimi yansisin
+        menu = getattr(self, "_choice_menu", None)
+        if menu is None:
+            menu = self._choice_menu = tk.Menu(self, tearoff=0, bd=0, relief="flat")
+        menu.delete(0, "end")
+        menu.configure(bg=p["card2"], fg=p["text"], activebackground=p["accent"], activeforeground="#ffffff",
+                       font=f["body"])
         for label, value in it.data.get("options", []):
             mark = "✓  " if label == it.right else "     "
             menu.add_command(label=mark + label, command=lambda l=label, v=value: self.choose(it.key, l, v))

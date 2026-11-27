@@ -1,4 +1,4 @@
-# 🚀 mrd cleaner (v0.9.1)
+# 🚀 mrd cleaner (v0.9.2)
 
 Windows 10/11 için temizlik, hızlandırma ve sadeleştirme aracı. **[Win11Debloat](https://github.com/Raphire/Win11Debloat)** tam entegre, sistem dosyalarına dokunmayacak şekilde tasarlandı ve test edildi.
 

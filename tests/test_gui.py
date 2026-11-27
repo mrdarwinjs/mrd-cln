@@ -390,3 +390,99 @@ def test_repair_status_card_shows_result(app):
     app._rep_result("sfc", "SFC taraması", False, "✖ Çıkış kodu 2.")
     assert not app.rep_bar.grid_info()
     assert app.rep_list.get("sfc").tone == "warn" and "başarısız" in app.rep_title.cget("text")
+
+
+def wait_idle(app, timeout=5.0):
+    """run_bg isinin ve bitis geri cagrisinin (UI kuyrugu) tamamlanmasini bekler."""
+    import time
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        app.update()
+        if not app.busy and app._ui_queue.empty():
+            app.update()
+            return
+        time.sleep(0.02)
+    raise TimeoutError("arka plan isi bitmedi")
+
+
+def test_run_bg_reenables_debloat_apply(app):
+    app.busy = True
+    app._db_select_perf()
+    assert app.db_btn_apply.cget("state") == "disabled"
+    app.busy = False
+    app.run_bg(lambda: None)
+    wait_idle(app)
+    assert app.db_btn_apply.cget("state") == "normal"
+
+
+def test_scan_clean_analyze_errors_reset_summary(app, monkeypatch):
+    from mrdcln import cleaner, optimizer
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(app, "error", lambda m: None)
+    monkeypatch.setattr(cleaner, "scan", boom)
+    monkeypatch.setattr(cleaner, "clean", boom)
+    monkeypatch.setattr(optimizer, "collect_snapshot", boom)
+    app.switch_tab("Temizlik")
+    app.do_scan()
+    wait_idle(app)
+    assert app.clean_title.cget("text") == "Tarama tamamlanamadı"
+    for it in app.clean_list.items:
+        it.checked = it.key == cleaner.TARGETS[0].id
+    app.do_clean()
+    wait_idle(app)
+    assert app.clean_title.cget("text") == "Temizlik tamamlanamadı"
+    app.do_analyze()
+    wait_idle(app)
+    assert app.speed_title.cget("text") == "Analiz tamamlanamadı"
+    assert "inceleniyor" not in app.speed_summary.cget("text")
+
+
+def test_clean_freed_marks_only_cleaned_targets(app):
+    from mrdcln import cleaner
+    MB = 1024 * 1024
+    t0, t1 = cleaner.TARGETS[0], cleaner.TARGETS[1]
+    app.switch_tab("Temizlik")
+    app._show_sizes([cleaner.ScanResult(t0, 1, 50 * MB, True), cleaner.ScanResult(t1, 1, 10 * MB, True)],
+                    before={t0.id: 300 * MB, t1.id: 100 * MB}, cleaned={t0.id})
+    assert app.clean_list.get(t0.id).tone == "good"
+    assert "temizlendi" not in app.clean_list.get(t1.id).right
+
+
+def test_debloat_run_exception_shows_rc_text(app, monkeypatch):
+    from mrdcln import conflicts, debloat, maintenance
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(debloat, "run", boom)
+    monkeypatch.setattr(conflicts, "detect", lambda: [])
+    monkeypatch.setattr(app, "ask", lambda m: True)
+    monkeypatch.setattr(app, "error", lambda m: None)
+    app._db_select_perf()
+    app._db_apply()
+    wait_idle(app)
+    sub = app.db_sub.cget("text")
+    assert "None" not in sub and maintenance.rc_text(-1) in sub
+
+
+def test_apply_safe_skips_already_applied(app, monkeypatch):
+    from mrdcln import optimizer
+    S = optimizer.Suggestion
+    suggs = [S("a", "A", "", "Yüksek", "clean", True), S("c", "C", "", "Düşük", "power_balanced", True)]
+    snap = optimizer.Snapshot(ram_total=8 * 1024 ** 3, ram_used_pct=50, disk_total=100, disk_free=50,
+                              startup_count=3, uptime_hours=5)
+    app.switch_tab("Hızlandır")
+    app._render_suggestions(snap, suggs, [])
+    app.settings["dry_run"] = False
+    try:
+        app._speed_mark_applied({id(suggs[0]): True})
+    finally:
+        app.settings["dry_run"] = True
+    got = []
+    monkeypatch.setattr(app, "do_apply", lambda ss: got.append(list(ss)))
+    app.do_apply_safe()
+    assert got == [[suggs[1]]]
+    app._render_suggestions(snap, suggs, [])          # yeniden analiz: takip sifirlanir
+    app.do_apply_safe()
+    assert got[-1] == suggs
