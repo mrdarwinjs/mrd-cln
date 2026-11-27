@@ -156,8 +156,11 @@ def test_auto_switch_allowed_without_conflict(app):
 def test_theme_radio_and_glass_toggle_persist(app):
     app.switch_tab("Tema")
     app.update()
-    click_item(app.theme_list, "theme:Mor")
+    app._pick_theme("Mor")                                  # tema onizleme kartina tiklama
     assert app.settings["theme"] == "Mor" and app.theme_name == "Mor"
+    if app.theme_list.get("glass").enabled:                 # cam desteklenmeyen sistemde anahtar kapali
+        click_item(app.theme_list, "glass")
+        assert app.settings["glass"] is False
     app._toggle_glass(None, False)
     assert app.settings["glass"] is False
 
@@ -234,3 +237,156 @@ def test_updates_progress_bar_hidden_when_idle(app):
     app.update()
     assert not app.upd_bar.grid_info()
 
+
+
+def test_switch_tab_raises_page_without_unmapping(app):
+    """Sekme degisiminde sayfalar gizlenmez (titreme/saydam yanip sonme olmaz); secilen one gelir."""
+    visited = []
+    for name in ("Debloat", "Güncellemeler", "Temizlik"):
+        app.switch_tab(name)
+        app.update()
+        visited.append(name)
+        assert all(app.frames[n].grid_info() for n in visited)
+        stack = list(app.tk.call("winfo", "children", app.content._w))   # alttan uste yigin sirasi
+        assert str(app.frames[name]) == stack[-1]
+
+
+def test_settings_choice_saves_value(app):
+    app.switch_tab("Ayarlar")
+    app.update()
+    app.set_list.choose("auto_interval_hours", "Haftada bir", 168)
+    assert app.settings["auto_interval_hours"] == 168
+    assert app.set_list.get("auto_interval_hours").right == "Haftada bir"
+    app.set_list.choose("min_file_age_hours", "6 saatten eski", 6)
+    assert app.settings["min_file_age_hours"] == 6
+
+
+def test_footer_shows_privilege_and_simulation(app):
+    app._paint_footer()
+    app.update()
+    assert app.badge_dry.winfo_manager() == "pack"          # fixture dry_run=True
+    if app.is_admin:
+        assert "Yönetici" in app.badge_admin.cget("text") and not app.admin_link.winfo_manager()
+    else:
+        assert "Standart" in app.badge_admin.cget("text") and app.admin_link.winfo_manager() == "pack"
+    app.settings.data["dry_run"] = False
+    app._paint_footer()
+    assert not app.badge_dry.winfo_manager()
+
+
+def test_status_pulse_stops_when_idle(app):
+    app.busy = True
+    app._set_status("Çalışıyor…")
+    assert app._pulse_job
+    app.busy = False
+    app._pulse()
+    assert app._pulse_job is None
+    assert app.status_dot.cget("text_color") == app.pal["good"]
+
+
+def test_clean_summary_and_freed_rows(app):
+    """Temizlik: ozet secili alanlarin toplamini gosterir; temizlik sonrasi acilan yer yesil yazilir."""
+    from mrdcln import cleaner
+    MB = 1024 * 1024
+    t0, t1 = cleaner.TARGETS[0], cleaner.TARGETS[1]
+    app.switch_tab("Temizlik")
+    for it in app.clean_list.items:
+        it.checked = it.key in (t0.id, t1.id)
+    app._show_sizes([cleaner.ScanResult(t0, 5, 300 * MB, True), cleaner.ScanResult(t1, 5, 100 * MB, True)])
+    assert app.clean_total.cget("text") == cleaner.human_size(400 * MB)
+    app._show_sizes([cleaner.ScanResult(t0, 1, 50 * MB, True), cleaner.ScanResult(t1, 5, 100 * MB, True)],
+                    before={t0.id: 300 * MB, t1.id: 100 * MB})
+    row = app.clean_list.get(t0.id)
+    assert row.tone == "good" and "temizlendi" in row.right and cleaner.human_size(250 * MB) in row.right
+    assert app.clean_list.get(t1.id).tone != "good"
+
+
+def test_clean_toggle_all_saves_selection(app):
+    app.switch_tab("Temizlik")
+    app._clean_toggle_all()
+    first = all(i.checked for i in app.clean_list.items)
+    app._clean_toggle_all()
+    assert all(i.checked for i in app.clean_list.items) is (not first)
+    assert len(app.settings["clean_targets"]) == (0 if first else len(app.clean_list.items))
+
+
+def test_speed_render_groups_tiles_and_score(app):
+    from mrdcln import optimizer
+    S = optimizer.Suggestion
+    suggs = [S("a", "A", "", "Yüksek", "clean", True), S("b", "B", "", "Orta", None),
+             S("c", "C", "", "Düşük", "power_balanced", True)]
+    snap = optimizer.Snapshot(ram_total=8 * 1024 ** 3, ram_used_pct=91, disk_total=100, disk_free=50,
+                              startup_count=3, uptime_hours=5)
+    app.switch_tab("Hızlandır")
+    app._render_suggestions(snap, suggs, [])
+    keys = [i.key for i in app.sugg_list.items]
+    assert keys == ["hdr_Yüksek", "s0", "hdr_Orta", "s1", "hdr_Düşük", "s2"]
+    assert app.speed_score.cget("text") == str(100 - 25 - 4)          # bilgi onerisi (action yok) puan dusurmez
+    assert app.speed_tiles["ram"][0].cget("text") == "%91"
+    assert app.speed_tiles["ram"][0].cget("text_color") == app.pal["warn"]
+    app._speed_mark_applied({id(suggs[0]): True, id(suggs[2]): False})
+    assert app.sugg_list.get("s0").right == "simülasyon"               # fixture dry_run=True
+    assert app.sugg_list.get("s2").tone == "warn"
+
+
+def test_theme_cards_mark_selection_and_follow_theme(app):
+    app.switch_tab("Tema")
+    app.update()
+    assert set(app._theme_cards) == set(__import__("mrdcln.gui", fromlist=["THEMES"]).THEMES)
+    app._pick_theme("Cyber")
+    cards = app._theme_cards
+    assert cards["Cyber"]["mark"].cget("text") == "✓ Seçili"
+    assert cards["Cyber"]["card"].cget("border_color") == app.pal["accent"]
+    assert cards["Mor"]["mark"].cget("text") == ""
+    app.apply_theme("Okyanus")                               # dogrudan tema degisimi de kartlari yeniler
+    assert cards["Okyanus"]["mark"].cget("text") == "✓ Seçili"
+
+
+def test_canvaslist_hover_moves_highlight_without_rerender(app):
+    app.switch_tab("Ayarlar")
+    app.update()
+    lst = app.set_list
+    lst.render()
+    calls = []
+    orig = lst.render
+    lst.render = lambda: calls.append(1) or orig()
+    tog = lst.get("dry_run")
+    act = next(it for it in lst.items if it.kind == "action")
+    lst._set_hover(tog)
+    assert lst.canvas.itemcget(lst._hl, "state") == "normal"
+    lst._set_hover(act)                                      # aksiyon dugmesi hover rengine gecer
+    shape, normal, hover = lst._shapes[act.key]
+    assert lst.canvas.itemcget(shape, "fill") == hover
+    lst._set_hover(None)
+    assert lst.canvas.itemcget(lst._hl, "state") == "hidden"
+    assert lst.canvas.itemcget(shape, "fill") == normal
+    assert calls == []                                       # hover tum listeyi yeniden cizmez
+    lst.render = orig
+
+
+def test_page_header_has_tab_icon(app):
+    from mrdcln import gui
+    tiles = [w for w, role in app.themed if role == "headicon"]
+    assert len(tiles) == len(gui.TAB_NAMES)
+
+
+def test_debloat_summary_and_category_counts(app):
+    app._db_clear()
+    assert app.db_count.cget("text") == "0" and app.db_btn_apply.cget("state") == "disabled"
+    app._db_select_perf()
+    feats, apps = app._db_selection()
+    assert app.db_count.cget("text") == str(len(feats) + len(apps))
+    assert app.db_btn_apply.cget("state") == "normal"
+    counts = sum(int(it.right) for it in app.db_nav.items if it.key.startswith("nav:") and it.right)
+    assert counts == len(feats)                      # kategori sayaclari secimle tutarli
+    app._db_show("__apps__")
+    assert app.db_nav.get("nav:__apps__").checked
+
+
+def test_repair_status_card_shows_result(app):
+    app.switch_tab("Onarım")
+    assert app._rep_start("sfc", "SFC taraması")
+    assert app.rep_bar.grid_info() and "çalışıyor" in app.rep_list.get("sfc").right
+    app._rep_result("sfc", "SFC taraması", False, "✖ Çıkış kodu 2.")
+    assert not app.rep_bar.grid_info()
+    assert app.rep_list.get("sfc").tone == "warn" and "başarısız" in app.rep_title.cget("text")
