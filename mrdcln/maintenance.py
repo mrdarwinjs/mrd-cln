@@ -46,6 +46,7 @@ class Upgrade:
     current: str
     available: str
     source: str = ""
+    size: Optional[int] = None      # installer download size in bytes, once looked up
 
     @property
     def truncated(self) -> bool:
@@ -77,6 +78,57 @@ def clean_progress(line: str) -> Optional[str]:
     if not line.strip() or _PROGRESS.search(line):
         return None
     return line
+
+
+@dataclass
+class Progress:
+    """One winget progress line: download bytes (done/total) and/or a percentage."""
+    done: Optional[int] = None      # bytes downloaded so far
+    total: Optional[int] = None     # installer size in bytes
+    percent: Optional[float] = None  # 0..100
+
+    @property
+    def fraction(self) -> Optional[float]:
+        if self.total:
+            return max(0.0, min(1.0, (self.done or 0) / self.total))
+        if self.percent is not None:
+            return max(0.0, min(1.0, self.percent / 100))
+        return None
+
+
+_UNITS = {"B": 1, "KB": 1024, "MB": 1024 ** 2, "GB": 1024 ** 3, "TB": 1024 ** 4}
+_NUM_UNIT = r"(\d+(?:[.,]\d+)?)\s*(TB|GB|MB|KB|B)\b"
+_SIZE_PAIR = re.compile(_NUM_UNIT + r"\s*/\s*" + _NUM_UNIT, re.IGNORECASE)
+_PERCENT = re.compile(r"(\d{1,3}(?:[.,]\d+)?)\s*%")
+
+
+def _bytes(num: str, unit: str) -> int:
+    return round(float(num.replace(",", ".")) * _UNITS[unit.upper()])
+
+
+def parse_progress(line: str) -> Optional[Progress]:
+    """Reads a winget progress line ("████▒▒  12.0 MB / 45.3 MB" or "████▒▒  40%"); None if it isn't one."""
+    line = _last_segment(line)
+    if not _PROGRESS.search(line):      # winget always draws a bar: plain text with sizes/% is not progress
+        return None
+    m = _SIZE_PAIR.search(line)
+    if m:
+        return Progress(done=_bytes(m.group(1), m.group(2)), total=_bytes(m.group(3), m.group(4)))
+    m = _PERCENT.search(line)
+    if m:
+        return Progress(percent=float(m.group(1).replace(",", ".")))
+    return None
+
+
+def fmt_size(n: Optional[float]) -> str:
+    """Bytes as a short human-readable size: 512 B, 12.3 KB, 45.6 MB, 1.20 GB, 2.00 TB."""
+    if n is None:
+        return "?"
+    for unit, decimals in (("B", 0), ("KB", 1), ("MB", 1), ("GB", 2)):
+        if round(abs(n), decimals) < 1024:   # 1023.96 KB must become 1.0 MB, not "1024.0 KB"
+            return f"{n:.{decimals}f} {unit}"
+        n /= 1024
+    return f"{n:.2f} TB"
 
 
 def parse_upgrades(text: str) -> list[Upgrade]:
@@ -127,22 +179,113 @@ def check_updates() -> UpdateCheck:
     return UpdateCheck([], False, f"winget failed ({rc_text(res.returncode)}). {last}".strip())
 
 
+_INSTALLER_URL = re.compile(r"^\s*Installer Url:\s*(https://\S+)\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+def installer_urls(show_output: str) -> list[str]:
+    """The https installer URLs in `winget show` output (x64 ones first)."""
+    urls = _INSTALLER_URL.findall(show_output)
+    return sorted(urls, key=lambda u: 0 if re.search(r"x64|amd64|win64", u, re.IGNORECASE) else 1)
+
+
+def _head_size(url: str, timeout: float = 10) -> Optional[int]:
+    """Content-Length of the URL via a HEAD request (nothing is downloaded)."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "winget-size-check"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            n = int(r.headers.get("Content-Length", ""))
+            return n if n > 0 else None
+    except Exception:
+        return None
+
+
+def installer_size(package_id: str, version: str = "") -> Optional[int]:
+    """Download size of a package's installer in bytes, or None if it can't be found.
+
+    Read-only: `winget show` for the installer URL, then a HEAD request for its size."""
+    if not winget_available():
+        return None
+    cmd = ["winget", "show", "--id", package_id, "--exact", "--accept-source-agreements", "--disable-interactivity"]
+    if version:
+        cmd += ["--version", version]
+    res = system.run(cmd, timeout=60)
+    for url in installer_urls(res.stdout)[:1]:
+        return _head_size(url)
+    return None
+
+
 def upgrade_cmd(package_id: str) -> list[str]:
     return ["winget", "upgrade", "--id", package_id, "--exact", "--silent", "--accept-source-agreements",
             "--accept-package-agreements", "--disable-interactivity"]
 
 
-def upgrade_one(package_id: str, log: Callable[[str], None]) -> int:
-    """Upgrades a single package; progress bar lines are not logged."""
+def winget_temp_dir(package_id: str, version: str) -> str:
+    """Where winget puts the installer while it downloads it: %TEMP%/WinGet/<id>.<version>."""
+    return os.path.join(os.environ.get("TEMP") or os.environ.get("TMP") or "", "WinGet", f"{package_id}.{version}")
+
+
+def dir_bytes(path: str) -> int:
+    """Total size of the files under path (0 if it doesn't exist yet). Read-only."""
+    total = 0
+    try:
+        for root, _dirs, files in os.walk(path):
+            for f in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, f))
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return total
+
+
+def upgrade_one(package_id: str, log: Callable[[str], None],
+                progress: Optional[Callable[[Progress], None]] = None,
+                size: Optional[int] = None, version: str = "", poll: float = 0.4) -> int:
+    """Upgrades a single package.
+
+    winget prints NO progress bar when its output is a pipe, so progress is read from the installer
+    file growing in winget's temp folder (needs `size` and `version`). Progress bar lines winget
+    does print are parsed too. Everything goes to `progress`; only text lines go to `log`."""
+    import threading
     if not winget_available():
         log("[ERROR] winget not found.")
         return 1
+    seen = {"total": None}
+
+    def report(p: Progress) -> None:
+        if p.total and seen["total"] != p.total:
+            seen["total"] = p.total
+            log(f"   Download size: {fmt_size(p.total)}")
+        if progress:
+            progress(p)
 
     def on_line(line: str) -> None:
+        p = parse_progress(line)
+        if p is not None:
+            report(p)
+            return
         c = clean_progress(line)
         if c:
             log("   " + c.strip())
-    return system.stream(upgrade_cmd(package_id), on_line, timeout=1800)
+
+    stop = threading.Event()
+
+    def watch() -> None:
+        folder, last = winget_temp_dir(package_id, version), -1
+        while not stop.wait(poll):
+            n = dir_bytes(folder)
+            if n != last and n > 0:
+                last = n
+                report(Progress(done=min(n, size), total=size))
+
+    if size and version:
+        threading.Thread(target=watch, daemon=True).start()
+    try:
+        return system.stream(upgrade_cmd(package_id), on_line, timeout=1800)
+    finally:
+        stop.set()
 
 
 # --------------------------------------------------------------------------- #

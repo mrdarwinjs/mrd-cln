@@ -47,6 +47,7 @@ class Entry:
     name: str
     detail: str
     path: str
+    icon: str = ""      # registry DisplayIcon value (programs only), shown left of the name
 
 
 # --------------------------------------------------------------------------- #
@@ -461,8 +462,9 @@ def scan_programs(reader: Optional[Reader] = None) -> list[Entry]:
             publisher = publisher.strip() if isinstance(publisher, str) else ""
             size = format_size_kb(get("EstimatedSize"))
             parts = [p for p in (publisher, size) if p]
+            icon = get("DisplayIcon")
             out.append(Entry(PROGRAMS, name, " · ".join(parts) if parts else "no publisher info",
-                             f"{hive}\\{key}"))
+                             f"{hive}\\{key}", icon.strip() if isinstance(icon, str) else ""))
     out.sort(key=lambda e: e.name.casefold())
     return out
 

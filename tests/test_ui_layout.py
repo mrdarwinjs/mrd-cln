@@ -1,6 +1,7 @@
 """GUI layout tests: summary-card subtitles wrap to their column, and the empty placeholders look neutral."""
 import pytest
 
+
 pytestmark = pytest.mark.gui
 
 
@@ -64,12 +65,13 @@ def test_subtitles_wrap_on_all_summary_cards(app):
         assert 0 < _wrap(label) <= width, tab
 
 
-def test_empty_placeholders_are_neutral_question_marks(app):
+def test_empty_placeholders_are_neutral_page_icons(app):
+    from mrdcln.gui import TABS
     app.switch_tab("Cleanup")
     app.update()
-    assert app.clean_total.cget("text") == "?"
+    assert app.clean_total.cget("text") == dict(TABS)["Cleanup"]
     assert app.clean_total.cget("text_color") == app.pal["subtext"]
-    assert app.speed_score.cget("text") == "?"
+    assert app.speed_score.cget("text") == dict(TABS)["Speed up"]
     assert app.speed_score.cget("text_color") == app.pal["subtext"]
-    assert app.upd_count.cget("text") == "?"
+    assert app.upd_count.cget("text") == dict(TABS)["Updates"]
     assert app.upd_count.cget("text_color") == app.pal["subtext"]

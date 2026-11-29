@@ -14,6 +14,7 @@ def app(monkeypatch):
     except Exception as exc:
         pytest.skip(f"customtkinter not available: {exc}")
     monkeypatch.setattr(maintenance, "task_exists", lambda: False)
+    monkeypatch.setattr(maintenance, "installer_size", lambda *a, **k: None)   # no winget/network in tests
     # don't change the window appearance during tests: no DWM calls
     monkeypatch.setattr(glass, "enable", lambda w, *a: False)
     monkeypatch.setattr(glass, "disable", lambda w: None)
@@ -542,3 +543,43 @@ def test_update_busy_check_comes_before_confirmation(app, monkeypatch):
     app._upd_selected()
     app.busy = False
     assert asked == []
+
+
+def test_update_shows_download_size_and_progress(app, monkeypatch):
+    from mrdcln import maintenance
+    seen = []
+
+    def fake_upgrade(pid, log, progress, **kw):   # runs on the worker thread: no Tk calls here
+        mb = 1024 ** 2
+        import time
+        for done in (0, 10, 25):
+            progress(maintenance.Progress(done=done * mb, total=25 * mb))
+            time.sleep(0.2)                    # the GUI repaints at most every 0.15 s
+        return 0
+    monkeypatch.setattr(maintenance, "upgrade_one", fake_upgrade)
+    real_status = app._upd_status
+    monkeypatch.setattr(app, "_upd_status", lambda *a, **k: (seen.append(a[2]), real_status(*a, **k)))
+    monkeypatch.setattr(app, "ask", lambda msg: True)
+    app.settings.data["dry_run"] = False
+    app.switch_tab("Updates")
+    app._upd_render(_fake_check("A.A"))
+    app._upd_selected()
+    wait_idle(app)
+    it = app.upd_list.get("pkg:A.A")
+    assert it.right == "✔ 2.0 · 25.0 MB" and it.tone == "good"
+    assert "25.0 MB downloaded" in app.upd_sub.cget("text")
+    assert any("Downloading 10.0 MB / 25.0 MB (40%)" in sub for sub in seen)
+    assert any("installing" in sub and "UAC" in sub for sub in seen)       # whole installer on disk: install phase
+
+
+def test_update_list_shows_download_sizes(app, monkeypatch):
+    from mrdcln import maintenance
+    monkeypatch.setattr(maintenance, "installer_size", lambda pid, ver="": 288976160 if pid == "A.A" else None)
+    app.switch_tab("Updates")
+    app._upd_render(_fake_check("A.A", "B.B"))
+    end = __import__("time").monotonic() + 5
+    while __import__("time").monotonic() < end and "size unknown" not in app.upd_list.get("pkg:B.B").sub:
+        app.update()
+    assert "download 275.6 MB" in app.upd_list.get("pkg:A.A").sub
+    assert "size unknown" in app.upd_list.get("pkg:B.B").sub
+    assert "Total download ≈ 275.6 MB" in app.upd_sub.cget("text")

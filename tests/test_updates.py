@@ -89,3 +89,114 @@ def test_check_updates_without_winget(monkeypatch):
     monkeypatch.setattr(m, "winget_available", lambda: False)
     res = m.check_updates()
     assert not res.ok and "winget" in res.message
+
+
+def test_parse_progress_download_sizes():
+    p = m.parse_progress("  ██████████▒▒▒▒▒▒▒▒▒▒  12.0 MB / 45.5 MB")
+    assert p.done == round(12 * 1024 ** 2) and p.total == round(45.5 * 1024 ** 2)
+    assert abs(p.fraction - 12 / 45.5) < 1e-6
+    # every unit, Turkish decimal comma, line overwritten with \r
+    assert m.parse_progress("   - \r  ███▒▒  512 KB / 1,50 GB").total == round(1.5 * 1024 ** 3)
+    assert m.parse_progress("  █▒  10 B / 2 TB").total == 2 * 1024 ** 4
+
+
+def test_parse_progress_percent_and_non_progress():
+    p = m.parse_progress("  ████████▒▒▒▒▒▒▒▒▒▒▒▒  40%")
+    assert p.percent == 40 and p.total is None and p.fraction == 0.4
+    assert m.parse_progress("Successfully installed") is None
+    assert m.parse_progress("Found Git [Git.Git] Version 2.47.1") is None
+    assert m.parse_progress("Installer 100% verified") is None     # a % without a bar is just text
+
+
+def test_fmt_size_units():
+    assert m.fmt_size(512) == "512 B"
+    assert m.fmt_size(1536) == "1.5 KB"
+    assert m.fmt_size(45.5 * 1024 ** 2) == "45.5 MB"
+    assert m.fmt_size(1.2 * 1024 ** 3) == "1.20 GB"
+    assert m.fmt_size(3 * 1024 ** 4) == "3.00 TB"
+    assert m.fmt_size(None) == "?"
+
+
+def test_upgrade_one_reports_progress_and_logs_size_once(monkeypatch):
+    lines = ["Found Git [Git.Git] Version 2.47.1",
+             "  ██▒▒▒▒▒▒  1.00 MB / 60.0 MB",
+             "  ██████▒▒  30.0 MB / 60.0 MB",
+             "  ████████  60.0 MB / 60.0 MB",
+             "Starting package install...",
+             "  ████▒▒▒▒  50%",
+             "Successfully installed"]
+    monkeypatch.setattr(m, "winget_available", lambda: True)
+
+    def fake_stream(cmd, on_line, timeout=None):
+        for ln in lines:
+            on_line(ln)
+        return 0
+    monkeypatch.setattr(m.system, "stream", fake_stream)
+    log, prog = [], []
+    assert m.upgrade_one("Git.Git", log.append, prog.append) == 0
+    assert [round(p.fraction, 2) for p in prog] == [0.02, 0.5, 1.0, 0.5]
+    assert log.count("   Download size: 60.0 MB") == 1
+    assert not any("█" in ln for ln in log)
+    assert "   Successfully installed" in log
+
+
+def test_parse_progress_ignores_plain_text_with_sizes():
+    assert m.parse_progress("Installing 50% of 7 MB / 9 MB done") is None
+    assert m.parse_progress("Downloading https://example.com/setup.exe") is None
+    assert m.clean_progress("Installing 50% of 7 MB / 9 MB done") is not None
+
+
+def test_parse_progress_spinner_prefix_and_percent_spacing():
+    assert m.parse_progress("\r   \ \r  ██▒▒ 3.0 MB / 9.0 MB").done == 3 * 1024 ** 2
+    assert m.parse_progress("  ██▒▒  100 %").percent == 100
+    assert m.parse_progress("  ██▒▒  250%").fraction == 1.0
+
+
+def test_fmt_size_rounding_promotes_unit():
+    assert m.fmt_size(1023.96 * 1024) == "1.0 MB"
+    assert m.fmt_size(1023.99) == "1.0 KB"
+
+
+def test_installer_urls_prefers_x64():
+    out = ("Installer:\n  Installer Type: exe\n  Installer Url: https://x.test/app-arm64.exe\n"
+           "  Installer Url: https://x.test/app-x64.exe\n  Installer SHA256: abc\n")
+    assert m.installer_urls(out) == ["https://x.test/app-x64.exe", "https://x.test/app-arm64.exe"]
+    assert m.installer_urls("No installer here") == []
+
+
+def test_installer_size_uses_show_url_and_head(monkeypatch):
+    monkeypatch.setattr(m, "winget_available", lambda: True)
+    seen = []
+    monkeypatch.setattr(m.system, "run", lambda cmd, timeout=None: seen.append(cmd) or m.system.CommandResult(
+        0, "  Installer Url: https://x.test/a-x64.exe\n"))
+    monkeypatch.setattr(m, "_head_size", lambda url, timeout=10: 288976160 if url.endswith("a-x64.exe") else None)
+    assert m.installer_size("A.A", "2.0") == 288976160
+    assert "--version" in seen[0] and "2.0" in seen[0]
+    monkeypatch.setattr(m.system, "run", lambda cmd, timeout=None: m.system.CommandResult(0, "nothing"))
+    assert m.installer_size("A.A") is None
+
+
+def test_upgrade_one_reads_progress_from_winget_temp_folder(monkeypatch, tmp_path):
+    """winget prints no bar into a pipe, so progress comes from the installer growing on disk."""
+    import time
+    monkeypatch.setattr(m, "winget_available", lambda: True)
+    monkeypatch.setenv("TEMP", str(tmp_path))
+    folder = tmp_path / "WinGet" / "A.A.2.0"
+    folder.mkdir(parents=True)
+
+    def fake_stream(cmd, on_line, timeout=None):
+        for n in (10, 40, 100):                       # bytes on disk of a 100-byte installer
+            (folder / "setup.exe").write_bytes(b"x" * n)
+            time.sleep(0.12)
+        on_line("Successfully installed")
+        return 0
+    monkeypatch.setattr(m.system, "stream", fake_stream)
+    log, prog = [], []
+    assert m.upgrade_one("A.A", log.append, prog.append, size=100, version="2.0", poll=0.03) == 0
+    fr = [p.fraction for p in prog]
+    assert fr and fr[-1] == 1.0 and fr == sorted(fr) and 0.1 in fr
+    assert "   Download size: 100 B" in log
+
+
+def test_dir_bytes_missing_folder_is_zero(tmp_path):
+    assert m.dir_bytes(str(tmp_path / "nope")) == 0

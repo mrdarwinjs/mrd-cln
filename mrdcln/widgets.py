@@ -33,6 +33,7 @@ class Item:
     action: str = ""               # action button text
     callback: Optional[Callable] = None
     data: dict = field(default_factory=dict)
+    icon: object = None            # tk.PhotoImage drawn left of the name (text rows); "" = placeholder tile
 
 
 def _rounded_pts(x0, y0, x1, y1, r):
@@ -47,11 +48,12 @@ def _rounded(canvas, x0, y0, x1, y1, r, **kw):
 class CanvasList(ctk.CTkFrame):
     PAD_X = 14
     BOX = 20
+    ICON = 24      # program icon size (Difference page)
 
     def __init__(self, master, palette: Callable[[], dict], fonts: dict,
                  on_change: Optional[Callable[[Item], None]] = None, fit_content: bool = False, **kw):
-        kw.setdefault("corner_radius", 14)
-        kw.setdefault("border_width", 1)
+        kw.setdefault("corner_radius", 10)
+        kw.setdefault("border_width", 0)
         super().__init__(master, **kw)
         self.palette = palette
         self.fonts = fonts
@@ -187,12 +189,22 @@ class CanvasList(ctk.CTkFrame):
                 self.rows.append((y0, y, it, ()))
                 continue
             if it.kind == "text":
-                t = c.create_text(x, y + 8, text=it.text, anchor="nw", font=f["body"], fill=color, width=w - 2 * x)
+                tx = x + (self.ICON + 12 if it.icon is not None else 0)    # text moves right of the icon
+                t = c.create_text(tx, y + 8, text=it.text, anchor="nw", font=f["body"], fill=color, width=w - tx - x)
                 y = c.bbox(t)[3]
                 if it.sub:   # optional detail line (e.g. Difference rows: location, publisher · size)
-                    s = c.create_text(x, y + 2, text=it.sub, anchor="nw", font=f["small"], fill=p["subtext"],
-                                      width=w - 2 * x)
+                    s = c.create_text(tx, y + 2, text=it.sub, anchor="nw", font=f["small"], fill=p["subtext"],
+                                      width=w - tx - x)
                     y = c.bbox(s)[3]
+                if it.icon is not None:
+                    top = y0 + 8 + max(0, (y - y0 - 8 - self.ICON) // 2)    # vertically centered on the text block
+                    if it.icon:
+                        c.create_image(x, top, image=it.icon, anchor="nw")
+                    else:   # no icon known: a quiet tile with the first letter keeps the names aligned
+                        _rounded(c, x, top, x + self.ICON, top + self.ICON, 6, fill=p["card2"], outline="")
+                        c.create_text(x + self.ICON // 2, top + self.ICON // 2, text=(it.text[:1] or "?").upper(),
+                                      font=f["small_b"], fill=p["subtext"])
+                    y = max(y, top + self.ICON)
                 y += 10
                 self.rows.append((y0, y, it, ()))
                 continue

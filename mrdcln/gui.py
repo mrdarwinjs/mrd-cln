@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import queue
 import threading
+import time
 import tkinter.font as tkfont
 from tkinter import messagebox
 from typing import Callable, Optional
 
 import customtkinter as ctk
 
-from . import APP_NAME, VERSION, cleaner, conflicts, debloat, difference, glass, glass_probe, maintenance, optimizer, paths, system
+from . import APP_NAME, VERSION, cleaner, conflicts, debloat, difference, glass, glass_probe, icons, maintenance, optimizer, paths, system
 from .settings import Settings
 from .widgets import CanvasList, Item, _rounded
 
@@ -107,6 +108,20 @@ def _resolve_fonts() -> None:
     FONT_DISPLAY, FONT_TEXT, FONT_ICON, FONT_MONO = pick["display"], pick["text"], pick["icon"], pick["mono"]
 
 
+def _is_glyph(text: str) -> bool:
+    """A single Segoe Fluent Icons character (private-use area)."""
+    return len(text) == 1 and 0xE000 <= ord(text) <= 0xF8FF
+
+
+class _Stat(ctk.CTkLabel):
+    """Summary-card number: shows an icon glyph while empty, and switches to the big display font for numbers."""
+
+    def configure(self, require_redraw=False, **kw):
+        if "text" in kw and "font" not in kw:
+            kw["font"] = (FONT_ICON, 30) if _is_glyph(kw["text"]) else (FONT_DISPLAY, 34, "bold")
+        super().configure(require_redraw=require_redraw, **kw)
+
+
 class App(ctk.CTk):
     def __init__(self, dry_run: bool = False):
         super().__init__()
@@ -180,9 +195,9 @@ class App(ctk.CTk):
         self.themed.append((widget, role))
         return widget
 
-    def ui(self, fn: Callable, *args) -> None:
+    def ui(self, fn: Callable, *args, **kwargs) -> None:
         """UI update from a worker thread (Tkinter is not thread-safe)."""
-        self._ui_queue.put(lambda: fn(*args))
+        self._ui_queue.put(lambda: fn(*args, **kwargs))
 
     def _drain_ui_queue(self) -> None:
         try:
@@ -203,8 +218,13 @@ class App(ctk.CTk):
     def styled(self, cls, parent, role: str, **kw):
         return self.reg(cls(parent, **{**self._style(role), **kw}), role)
 
+    def stat(self, parent, tab: str) -> "_Stat":
+        """Big number/status on a summary card. Empty state: the page's own icon (same glyph as the sidebar)."""
+        return self.styled(_Stat, parent, "accent", text=dict(TABS)[tab], font=(FONT_ICON, 30),
+                           text_color=self.pal["subtext"])
+
     def card(self, parent, **kw) -> ctk.CTkFrame:
-        return self.styled(ctk.CTkFrame, parent, "card", corner_radius=14, border_width=1, **kw)
+        return self.styled(ctk.CTkFrame, parent, "card", corner_radius=10, border_width=0, **kw)
 
     def label(self, parent, text, role="text", size=13, weight="normal", family=None, **kw) -> ctk.CTkLabel:
         return self.styled(ctk.CTkLabel, parent, role, text=text, font=(family or FONT_TEXT, size, weight),
@@ -212,7 +232,7 @@ class App(ctk.CTk):
 
     def button(self, parent, text, command, kind="primary", **kw) -> ctk.CTkButton:
         return self.styled(ctk.CTkButton, parent, kind, text=text, command=command, height=kw.pop("height", 38),
-                           corner_radius=10, font=(FONT_TEXT, 13, "bold"), **kw)
+                           corner_radius=8, font=(FONT_TEXT, 13, "bold"), **kw)
 
     def make_list(self, parent, on_change=None, fit_content=False) -> CanvasList:
         lst = CanvasList(parent, palette=lambda: self.pal, fonts=self.fonts, on_change=on_change,
@@ -228,7 +248,7 @@ class App(ctk.CTk):
         hdr = ctk.CTkFrame(c, fg_color="transparent")
         hdr.pack(fill="x", padx=12, pady=(8, 0))
         self.label(hdr, "Activity log", role="sub", size=11, weight="bold").pack(side="left")
-        box = self.styled(ctk.CTkTextbox, c, "log", height=height, corner_radius=10, font=(FONT_MONO, 12),
+        box = self.styled(ctk.CTkTextbox, c, "log", height=height, corner_radius=6, font=(FONT_MONO, 12),
                           border_width=0, state="disabled", wrap="word")
         box.pack(fill="both", expand=True, padx=8, pady=(4, 8))
         box.tag_config("placeholder", foreground=self.pal["subtext"])
@@ -271,7 +291,7 @@ class App(ctk.CTk):
         glyph = dict(TABS).get(name, "")
         if glyph:
             tile = self.styled(ctk.CTkLabel, c, "headicon", text=glyph, font=(FONT_ICON, 20), width=48, height=48,
-                               corner_radius=12)
+                               corner_radius=10)
             tile.grid(row=0, column=0, rowspan=2, padx=(18, 0), pady=14, sticky="w")
         padx = (14 if glyph else 20, 20)
         self.label(c, title, size=24, weight="bold", family=FONT_DISPLAY).grid(row=0, column=1, sticky="sw",
@@ -394,8 +414,8 @@ class App(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        side = self.styled(ctk.CTkFrame, self, "side", width=230, corner_radius=16, border_width=1)
-        side.grid(row=0, column=0, sticky="nsw", padx=(12, 6), pady=12)
+        side = self.styled(ctk.CTkFrame, self, "side", width=230, corner_radius=0, border_width=0)
+        side.grid(row=0, column=0, sticky="nsw", padx=0, pady=0)
         side.grid_propagate(False)
         side.pack_propagate(False)
         self.side = side
@@ -419,9 +439,9 @@ class App(ctk.CTk):
                 w.configure(cursor="hand2")
             self.nav[name] = (row, ic, tx)
 
-        # --- status card: task status, privileges, dry run
-        foot = self.styled(ctk.CTkFrame, side, "panel", corner_radius=12)
-        foot.pack(side="bottom", fill="x", padx=12, pady=12)
+        # --- status block: task status, privileges, dry run
+        foot = ctk.CTkFrame(side, fg_color="transparent")   # no box: the status sits on the sidebar like the nav
+        foot.pack(side="bottom", fill="x", padx=10, pady=(0, 12))   # text lines up with the nav icons
         self.foot = foot
         st = ctk.CTkFrame(foot, fg_color="transparent")
         st.pack(fill="x", padx=12, pady=(10, 0))
@@ -439,7 +459,7 @@ class App(ctk.CTk):
                                       height=22)
 
         self.content = ctk.CTkFrame(self, fg_color="transparent")
-        self.content.grid(row=0, column=1, sticky="nsew", padx=(6, 12), pady=12)
+        self.content.grid(row=0, column=1, sticky="nsew", padx=(0, 10), pady=10)
         self.content.grid_columnconfigure(0, weight=1)
         self.content.grid_rowconfigure(0, weight=1)
 
@@ -516,7 +536,7 @@ class App(ctk.CTk):
         p = self.pal
         return {
             "card": dict(fg_color=p["card"], border_color=p["sep"]),
-            "side": dict(fg_color=p["side"], border_color=p["sep"]),
+            "side": dict(fg_color=p["bg"]),   # the sidebar sits on the window ground: no panel edge
             "text": dict(text_color=p["text"]),
             "sub": dict(text_color=p["subtext"]),
             "warn": dict(text_color=p["warn"]),
@@ -572,7 +592,7 @@ class App(ctk.CTk):
         self._paint_nav()
         self.update_idletasks()
         if use_glass:
-            self.glass_on = glass.enable(self, p["tint"], p["tint_opacity"], p["border"])
+            self.glass_on = glass.enable(self, p["tint"], p["tint_opacity"], p["tint"])  # hairline blends into the glass
             if not self.glass_on:  # refused by the system: repaint everything with the solid palette
                 self._glass_failed = True
                 self.apply_theme(name)
@@ -583,10 +603,10 @@ class App(ctk.CTk):
             glass.dark_titlebar(self, p["mode"] == "dark")
 
     def _paint_placeholders(self) -> None:
-        """The big "?" placeholders are neutral gray; the role repaint above made them accent-colored."""
-        for name in ("clean_total", "speed_score", "upd_count"):
+        """The empty-state glyphs are neutral gray; the role repaint above made them accent-colored."""
+        for name in ("clean_total", "speed_score", "upd_count", "diff_count"):
             w = getattr(self, name, None)
-            if w is not None and w.cget("text") == "?":
+            if w is not None and _is_glyph(w.cget("text")):
                 w.configure(text_color=self.pal["subtext"])
 
     def _paint_bg(self, bg: str) -> None:
@@ -605,8 +625,7 @@ class App(ctk.CTk):
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
-        self.clean_total = self.label(top, "?", role="accent", size=34, weight="bold", family=FONT_DISPLAY,
-                                      text_color=self.pal["subtext"])
+        self.clean_total = self.stat(top, "Cleanup")
         self.clean_total.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
         self.clean_title = self.label(top, "Not scanned yet", size=16, weight="bold")
         self.clean_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
@@ -786,8 +805,7 @@ class App(ctk.CTk):
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
-        self.speed_score = self.label(top, "?", role="accent", size=34, weight="bold", family=FONT_DISPLAY,
-                                      text_color=self.pal["subtext"])
+        self.speed_score = self.stat(top, "Speed up")
         self.speed_score.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
         self.speed_title = self.label(top, "Not analyzed yet", size=16, weight="bold")
         self.speed_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
@@ -1038,7 +1056,7 @@ class App(ctk.CTk):
         self.db_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
-        seg = self.styled(ctk.CTkFrame, btns, "panel", corner_radius=12)
+        seg = self.styled(ctk.CTkFrame, btns, "panel", corner_radius=8)
         seg.pack(side="left", padx=(0, 10))
         for text, cmd in (("Recommended", self._db_select_defaults), ("Performance", self._db_select_perf),
                           ("Clear", self._db_clear)):
@@ -1490,8 +1508,7 @@ class App(ctk.CTk):
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
-        self.diff_count = self.label(top, "?", role="accent", size=34, weight="bold", family=FONT_DISPLAY,
-                                     text_color=self.pal["subtext"])
+        self.diff_count = self.stat(top, "Difference")
         self.diff_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
         self.diff_title = self.label(top, "Not scanned yet", size=16, weight="bold")
         self.diff_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
@@ -1518,11 +1535,27 @@ class App(ctk.CTk):
         holder: dict = {}
 
         def work():
-            holder["res"] = difference.scan()
+            res = difference.scan()
+            # extract the program icons here (worker thread); the page turns them into images
+            holder["png"] = {id(e): icons.png_for(e.icon) for e in res.get(difference.PROGRAMS, []) if e.icon}
+            holder["res"] = res
 
-        self.run_bg(work, done=lambda: self._diff_show(holder.get("res")))
+        self.run_bg(work, done=lambda: self._diff_show(holder.get("res"), holder.get("png")))
 
-    def _diff_show(self, res):
+    def _png_image(self, png):
+        """PNG bytes -> tk image ('' if there is no icon). Keeps a reference so Tk doesn't drop it."""
+        if not png:
+            return ""
+        import base64
+        import tkinter as tk
+        try:
+            img = tk.PhotoImage(master=self, data=base64.b64encode(png))
+        except Exception:
+            return ""
+        self.__dict__.setdefault("_icon_refs", []).append(img)
+        return img
+
+    def _diff_show(self, res, pngs=None):
         self.diff_btn.configure(state="normal")
         if res is None:
             self.diff_title.configure(text="Scan failed")
@@ -1541,7 +1574,11 @@ class App(ctk.CTk):
             items.append(Item(f"hdr_{cat}", "header", f"{difference.CATEGORY_TITLES[cat]} ({len(entries)})"))
             if not entries:
                 items.append(Item(f"none_{cat}", "text", "Nothing extra found.", tone="muted"))
-            items += [Item(f"{cat}_{i}", "text", e.name, sub=e.detail) for i, e in enumerate(entries)]
+            for i, e in enumerate(entries):
+                it = Item(f"{cat}_{i}", "text", e.name, sub=e.detail)
+                if cat == difference.PROGRAMS:      # icon left of the name ("" = placeholder tile)
+                    it.icon = self._png_image((pngs or {}).get(id(e)))
+                items.append(it)
         self.diff_list.set_items(items)
 
     # ================================================================= UPDATES
@@ -1552,8 +1589,7 @@ class App(ctk.CTk):
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
-        self.upd_count = self.label(top, "?", role="accent", size=34, weight="bold", family=FONT_DISPLAY,
-                                    text_color=self.pal["subtext"])
+        self.upd_count = self.stat(top, "Updates")
         self.upd_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
         self.upd_title = self.label(top, "Not checked yet", size=16, weight="bold")
         self.upd_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
@@ -1685,6 +1721,37 @@ class App(ctk.CTk):
         self.upd_list.set_items(items)
         self.upd_out(f"{len(ups)} updates found.")
         self._upd_refresh()
+        self._upd_fetch_sizes([u for u in ups if not u.truncated])
+
+    def _upd_fetch_sizes(self, ups: list) -> None:
+        """Looks up every installer's download size in the background and shows it in the list."""
+        self._upd_size_gen = gen = getattr(self, "_upd_size_gen", 0) + 1
+
+        def work():
+            for u in ups:
+                if gen != self._upd_size_gen:       # a newer check replaced this list
+                    return
+                u.size = maintenance.installer_size(u.id, u.available)
+                self.ui(self._upd_size_ready, gen, u)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _upd_size_ready(self, gen: int, u) -> None:
+        if gen != getattr(self, "_upd_size_gen", 0):
+            return
+        it = self.upd_list.get(f"pkg:{u.id}")
+        if it is None:
+            return
+        base = f"{u.id}  ·  {u.source or 'winget'}"
+        it.sub = base + (f"  ·  download {maintenance.fmt_size(u.size)}" if u.size else "  ·  size unknown")
+        self.upd_list.render_keep_scroll()
+        pkgs = [x.data["pkg"] for x in self._upd_packages() if x.enabled]
+        known = [x.size for x in pkgs if x.size]
+        if known and self.active_tab == "Updates" and not self.busy:
+            pending = len(pkgs) - sum(1 for x in pkgs if x.size is not None or x is u)
+            tail = "" if not pending else f" (+{pending} sizes loading…)"
+            self.upd_sub.configure(text=f"Total download ≈ {maintenance.fmt_size(sum(known))}{tail} · "
+                                        "select the ones you want to update.")
 
     def _upd_selected(self):
         sel = [it for it in self._upd_packages() if it.enabled and it.checked]
@@ -1704,19 +1771,57 @@ class App(ctk.CTk):
                           for it in sel[:12]) + (f"\n  … and {n - 12} more apps" if n > 12 else "")
         if not self.ask(f"{n} apps will be updated:\n{names}\n\nPrograms being updated may close. Continue?"):
             return
-        result = {"ok": 0}
+        result = {"ok": 0, "bytes": 0}
 
         def work():
             for i, it in enumerate(sel, 1):
                 pkg = it.data["pkg"]
-                self.ui(self._upd_mark, it.key, "⟳ updating…", "normal")
-                self.ui(self._upd_status, f"{i}/{n}", f"Updating: {it.text}", f"{pkg.current} → {pkg.available}")
-                self.ui(self._upd_progress, (i - 1) / n)
+                versions = f"{pkg.current} → {pkg.available}"
+                known = f" · {maintenance.fmt_size(pkg.size)}" if pkg.size else ""
+                self.ui(self._upd_mark, it.key, f"⟳ starting…{known}", "normal")
+                self.ui(self._upd_status, f"{i}/{n}", f"Updating: {it.text}", f"{versions}{known} · preparing…")
+                self.ui(self._upd_progress, indeterminate=True)     # moving bar until real numbers arrive
                 self.upd_out(f"» {it.text} ({pkg.id})")
-                rc = maintenance.upgrade_one(pkg.id, self.upd_out)
+                last = {"t": 0.0, "total": pkg.size, "phase": ""}
+
+                def on_progress(p, i=i, it=it, versions=versions, last=last):
+                    # repaint at most ~6 times a second (the final 100% always goes through)
+                    now = time.monotonic()
+                    frac = p.fraction
+                    if now - last["t"] < 0.15 and (frac or 0) < 1:
+                        return
+                    last["t"] = now
+                    pct = f"{frac * 100:.0f}%" if frac is not None else ""
+                    if p.total:
+                        last["total"] = p.total
+                    if p.total and (p.done or 0) >= p.total:
+                        # the whole installer is on disk: now it is being installed (no numbers for that)
+                        if last["phase"] != "install":
+                            last["phase"] = "install"
+                            self.ui(self._upd_mark, it.key, "⟳ installing…", "normal")
+                            self.ui(self._upd_status, f"{i}/{n}", f"Installing: {it.text}",
+                                    f"{versions} · downloaded {maintenance.fmt_size(p.total)} · installing… "
+                                    "if a Windows permission (UAC) prompt appears, approve it")
+                            self.ui(self._upd_progress, indeterminate=True)
+                        return
+                    last["phase"] = "download"
+                    if p.total:
+                        size = f"{maintenance.fmt_size(p.done)} / {maintenance.fmt_size(p.total)}"
+                        right, sub = f"⟳ {size}", f"{versions} · Downloading {size} ({pct})"
+                    else:
+                        of = f" of {maintenance.fmt_size(last['total'])}" if last["total"] else ""
+                        right, sub = f"⟳ {pct}{of}", f"{versions} · Working… {pct}{of}"
+                    self.ui(self._upd_mark, it.key, right, "normal")
+                    self.ui(self._upd_status, f"{i}/{n}", f"Updating: {it.text}", sub)
+                    if frac is not None:
+                        self.ui(self._upd_progress, (i - 1 + frac) / n)
+
+                rc = maintenance.upgrade_one(pkg.id, self.upd_out, on_progress, size=pkg.size, version=pkg.available)
+                size = f" · {maintenance.fmt_size(last['total'])}" if last["total"] else ""
                 if rc == 0:
                     result["ok"] += 1
-                    self.ui(self._upd_mark, it.key, f"✔ {pkg.available}", "good", checked=False, enabled=False)
+                    result["bytes"] += last["total"] or 0
+                    self.ui(self._upd_mark, it.key, f"✔ {pkg.available}{size}", "good", checked=False, enabled=False)
                 else:
                     self.ui(self._upd_mark, it.key, f"✖ failed ({maintenance.rc_text(rc)})", "warn")
                     self.upd_out(f"[ERROR] {it.text}: exit code {maintenance.rc_text(rc)}")
@@ -1727,9 +1832,11 @@ class App(ctk.CTk):
             self._upd_progress(None)
             self.upd_btn_check.configure(state="normal")
             tone = "good" if ok == n else "warn"
+            got = f"{maintenance.fmt_size(result['bytes'])} downloaded. " if result["bytes"] else ""
             self._upd_status(f"{ok}/{n}", "Updates complete" if ok == n else "Some updates failed",
-                             "See the log below for details on the failed ones.", tone=tone)
-            self.upd_out(f"[DONE] {ok}/{n} apps updated.")
+                             got + ("See the log below for details." if ok == n
+                                    else "See the log below for details on the failed ones."), tone=tone)
+            self.upd_out(f"[DONE] {ok}/{n} apps updated." + (f" {got.strip()}" if got else ""))
             self._upd_refresh()
 
         self.upd_btn_check.configure(state="disabled")
@@ -1762,7 +1869,7 @@ class App(ctk.CTk):
             grid.grid_columnconfigure(i, weight=1, uniform="theme")
         for i, (name, tp) in enumerate(THEMES.items()):
             p = self.pal
-            card = ctk.CTkFrame(grid, corner_radius=12, border_width=2, fg_color=p["card2"], border_color=p["sep"])
+            card = ctk.CTkFrame(grid, corner_radius=10, border_width=2, fg_color=p["card2"], border_color=p["sep"])
             card.grid(row=i // cols, column=i % cols, sticky="ew", padx=6, pady=6)
             cv = ctk.CTkCanvas(card, height=96, highlightthickness=0, bd=0, bg=tp["bg"], cursor="hand2")
             cv.pack(fill="x", padx=10, pady=(10, 6))
