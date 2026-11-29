@@ -2,7 +2,7 @@
 
 A small cleanup and speed-up tool I wrote for Windows 10/11. It clears out temp files, looks at your system and suggests what could be improved, and it ships with [Win11Debloat](https://github.com/Raphire/Win11Debloat) built in. The thing I cared about most was never touching system files, which is why the test side is a bit crowded.
 
-Current version: **0.9.5** (rc)
+Current version: **0.9.6** (rc)
 
 ## What it does
 
@@ -12,8 +12,15 @@ Current version: **0.9.5** (rc)
 - Gives you Win11Debloat's 98 settings and 162 apps in its own interface. You can still open the original Win11Debloat window if you prefer.
 - Creates a restore point before changing anything on the system, and won't start at all if it can't. Dry-run mode shows what would change first.
 - The Repair tab has SFC, DISM and system restore.
-- Updates installed apps through winget.
-- Comes with 5 themes, and remembers the one you pick.
+- Updates installed apps through winget, with the download size of each app and a progress bar.
+- Has a Dashboard as the home page: memory, CPU and disk gauges, uptime, and what you did last (cleanup, speed analysis, update check). It is read-only.
+- Shows and switches the apps that start with Windows (only the "enabled" flag Task Manager uses; nothing is deleted).
+- Shows where your disk space goes, read-only.
+- Lists background services with plain explanations of the well-known ones. It only shows them; a button opens the Windows Services console if you want to change something.
+- Lists system restore points and can create one. It never deletes restore points.
+- The Difference tab shows what was added to your PC compared with a clean Windows 11.
+- Comes with 7 themes (including GitHub Dark and GitHub Light) and remembers the one you pick.
+- Speaks 12 languages (Turkish, English, German, French, Spanish, Portuguese, Italian, Russian, Polish, Japanese, Chinese, Korean). Pick one in Settings and it changes right away.
 
 ## Setup
 

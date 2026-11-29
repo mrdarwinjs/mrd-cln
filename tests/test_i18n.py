@@ -53,7 +53,11 @@ def test_missing_or_bad_catalog_is_english(monkeypatch):
     def boom(name):
         raise ImportError(name)
     monkeypatch.setattr(i18n, "importlib", SimpleNamespace(import_module=boom))
-    assert real("de") == {}
+    broken = real("de")
+    from mrdcln import pages
+    page_keys = {k for m in pages.MODULES for k in getattr(m, "STRINGS", {})}
+    assert set(broken) <= page_keys                              # the main catalog is gone: English fallback
+    assert broken.get("Dashboard") == "Übersicht"               # pages carry their own translations, still there
 
 
 # ------------------------------------------------------------------ the language list

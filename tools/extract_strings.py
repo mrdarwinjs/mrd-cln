@@ -49,7 +49,7 @@ def data_table_strings() -> set[str]:
 
 def extract() -> list[str]:
     found: set[str] = set()
-    for path in sorted(PKG.glob("*.py")):
+    for path in sorted([*PKG.glob("*.py"), *(PKG / "pages").glob("*.py")]):
         found |= strings_in_source(path.read_text(encoding="utf-8"))
     found |= data_table_strings()
     return sorted(found, key=lambda s: (s.casefold(), s))

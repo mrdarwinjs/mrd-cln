@@ -12,12 +12,17 @@
 - [x] Saving the theme choice
 - [x] Safety test suite + system integrity check as the final test
 
+### ✅ Done (v0.9.5)
+- [x] Dashboard home page (read-only gauges and "at a glance" tiles)
+- [x] Startup, Disk, Services and Restore pages
+- [x] Multi-language interface (12 languages, live switch)
+- [x] GitHub Dark and GitHub Light themes
+
 ### 🟡 Next up
 - [ ] "Undo" button that restores the previous power plan (`previous_power_scheme` is already saved)
 - [ ] Mark already-applied settings in the Debloat tab (`regcheck.is_applied`)
 - [ ] Browser caches (while the browser is closed)
-- [ ] Manage startup apps from inside the app
-- [ ] Multi-language support (Win11Debloat's 13 language files are ready)
+- [ ] Translate the texts that come from outside `gui.py` (speed-up suggestions, conflict messages, cleanup log lines)
 
 ### 🔴 High priority
 - [ ] Auto-updater (GitHub releases)

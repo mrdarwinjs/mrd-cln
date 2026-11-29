@@ -23,6 +23,9 @@ DEFAULTS: dict[str, Any] = {
     "min_file_age_hours": 24,         # Temp files newer than this are kept
     "clean_targets": None,            # None = default targets
     "previous_power_scheme": None,    # For reverting the power plan
+    "last_clean": None,               # Dashboard: {"time", "bytes", "files"} of the last real cleanup
+    "last_speed": None,               # Dashboard: {"time", "score"} of the last Speed up analysis
+    "last_update_check": None,        # Dashboard: {"time", "count"} of the last successful update check
 }
 
 

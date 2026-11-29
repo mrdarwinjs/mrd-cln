@@ -44,9 +44,26 @@ def _load(code: str) -> dict[str, str]:
     try:
         mod = importlib.import_module(f"{__package__}.locales.{code}")
         strings = getattr(mod, "STRINGS", {})
-        return {k: v for k, v in strings.items() if isinstance(k, str) and isinstance(v, str) and v}
+        out = {k: v for k, v in strings.items() if isinstance(k, str) and isinstance(v, str) and v}
     except Exception:
-        return {}
+        out = {}
+    out.update(_page_strings(code))
+    return out
+
+
+def _page_strings(code: str) -> dict[str, str]:
+    """Translations that live next to a page (mrdcln/pages/<page>.py: STRINGS = {english: {code: text}})."""
+    out: dict[str, str] = {}
+    try:
+        from . import pages
+        for mod in pages.MODULES:
+            for k, per_lang in getattr(mod, "STRINGS", {}).items():
+                v = per_lang.get(code) if isinstance(per_lang, dict) else None
+                if isinstance(k, str) and isinstance(v, str) and v:
+                    out[k] = v
+    except Exception:
+        pass
+    return out
 
 
 def set_language(code: str) -> str:

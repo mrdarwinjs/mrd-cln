@@ -22,6 +22,7 @@ import customtkinter as ctk
 
 from . import APP_NAME, VERSION, cleaner, conflicts, debloat, difference, glass, glass_probe, icons, maintenance, optimizer, paths, system
 from . import i18n
+from . import pages as page_mods
 from .i18n import N_, t
 from .settings import Settings
 from .widgets import CanvasList, Item, _rounded
@@ -80,6 +81,7 @@ DIFF_SHORT = {difference.FOLDERS: N_("folders"), difference.PATH: N_("PATH entri
 # (name, Segoe Fluent Icons glyph)
 TABS = [(N_("Cleanup"), ""), (N_("Speed up"), ""), (N_("Debloat"), ""), (N_("Repair"), ""),
         (N_("Updates"), ""), (N_("Difference"), ""), (N_("Theme"), ""), (N_("Settings"), "")]
+TABS = page_mods.merge_tabs(TABS)          # Dashboard, Startup, Disk, Services, Restore (mrdcln/pages)
 TAB_NAMES = [name for name, _ in TABS]
 KEEP = "keep"
 REC_LABEL = {"safe": "safe", "optional": "optional", "unsafe": "RISKY"}
@@ -440,17 +442,17 @@ class App(ctk.CTk):
         side.pack_propagate(False)
         self.side = side
         self.logo = self.label(side, "✦ mrd cleaner", role="accent", size=22, weight="bold", family=FONT_DISPLAY)
-        self.logo.pack(anchor="w", padx=20, pady=(22, 0))
+        self.logo.pack(anchor="w", padx=20, pady=(16, 0))
         self.label(side, f"v{VERSION} · Win11Debloat {self.bridge.version if self.bridge else '—'}",
-                   role="sub", size=11).pack(anchor="w", padx=20, pady=(0, 18))
+                   role="sub", size=11).pack(anchor="w", padx=20, pady=(0, 10))
 
         for name, glyph in TABS:
-            row = ctk.CTkFrame(side, corner_radius=10, height=42, fg_color="transparent")
-            row.pack(fill="x", padx=10, pady=2)
+            row = ctk.CTkFrame(side, corner_radius=10, height=33, fg_color="transparent")
+            row.pack(fill="x", padx=10, pady=1)
             row.pack_propagate(False)
             ic = ctk.CTkLabel(row, text=glyph, font=(FONT_ICON, 16), width=28)
             ic.pack(side="left", padx=(12, 6))
-            tx = ctk.CTkLabel(row, text=t(name), font=(FONT_TEXT, 14), anchor="w")
+            tx = ctk.CTkLabel(row, text=t(name), font=(FONT_TEXT, 13), anchor="w")
             tx.pack(side="left", fill="x", expand=True)
             for w in (row, ic, tx):
                 w.bind("<Button-1>", lambda e, n=name: self.switch_tab(n))
@@ -487,6 +489,8 @@ class App(ctk.CTk):
                     "Repair": self._page_repair, "Updates": self._page_updates,
                     "Difference": self._page_difference, "Theme": self._page_theme,
                     "Settings": self._page_settings}
+        for mod in page_mods.MODULES:
+            builders[mod.NAME] = lambda fr, m=mod: m.build(self, fr)
         for name in TAB_NAMES:
             f = ctk.CTkFrame(self.content, fg_color="transparent")
             f.grid_columnconfigure(0, weight=1)
@@ -510,6 +514,9 @@ class App(ctk.CTk):
         if cur is not None and not self._focus_allowed(cur):
             self.focus_set()
         self._paint_nav()
+        hook = self.__dict__.get("_tab_hooks", {}).get(name)     # pages that need to know when they are shown
+        if hook:
+            hook()
 
     def _focus_allowed(self, w) -> bool:
         """Widgets on inactive (background) tab pages cannot take focus."""
@@ -549,7 +556,7 @@ class App(ctk.CTk):
             on = n == self.active_tab
             row.configure(fg_color=p["accent"] if on else "transparent")
             ic.configure(text_color="#ffffff" if on else p["subtext"])
-            tx.configure(text_color="#ffffff" if on else p["text"], font=(FONT_TEXT, 14, "bold" if on else "normal"))
+            tx.configure(text_color="#ffffff" if on else p["text"], font=(FONT_TEXT, 13, "bold" if on else "normal"))
 
     def _style(self, role: str) -> dict:
         """Theme colors for a role. Used both at creation (passed to the constructor) and on theme change."""
@@ -814,6 +821,7 @@ class App(ctk.CTk):
             self.clean_total.configure(text=cleaner.human_size(rep.bytes), text_color=p["warn"])
             self.clean_title.configure(text=t("dry run: would be freed"))
         else:
+            page_mods.dashboard.record_clean(self.settings, rep)
             self.clean_total.configure(text=cleaner.human_size(rep.bytes), text_color=p["good"])
             self.clean_title.configure(text=t("freed") if rep.bytes else t("There was nothing to clean"))
         extra = t("  ·  {n} skipped (in use/recent)", n=rep.skipped) if rep.skipped else ""
@@ -927,6 +935,7 @@ class App(ctk.CTk):
 
         # score and summary
         score = self.speed_score_of(suggs)
+        page_mods.dashboard.record_speed(self.settings, score)
         tone = p["good"] if score >= 80 else (p["warn"] if score < 50 else p["accent_text"])
         self.speed_score.configure(text=str(score), text_color=tone)
         self.speed_title.configure(text=t("System is in good shape") if score >= 80 else
@@ -1727,6 +1736,7 @@ class App(ctk.CTk):
             self._upd_refresh()
             return
         ups = res.updates
+        page_mods.dashboard.record_updates(self.settings, len(ups))
         if not ups:
             self._upd_status("✔", t("Everything is up to date"), t("{stamp} · no apps have updates.", stamp=stamp), tone="good")
             self.upd_list.set_items([Item("none", "text", t("✔  All your apps are up to date."), tone="good")])

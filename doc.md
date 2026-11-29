@@ -1,6 +1,6 @@
 # mrd cleaner — Technical Documentation
 
-> Version 0.9.5 · Python 3.12+ · Windows 10/11 · GPL-3.0
+> Version 0.9.6 · Python 3.12+ · Windows 10/11 · GPL-3.0
 > Win11Debloat integration: [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT)
 
 This document explains **how the project works**, **how it protects system files** and **how it is tested**. For a user-facing introduction see [README.md](README.md).
@@ -9,16 +9,23 @@ This document explains **how the project works**, **how it protects system files
 
 ## 1. Overview
 
-mrd cleaner brings five jobs together in one interface:
+mrd cleaner brings its jobs together in one interface:
 
 | Tab | What it does | Effect on the system |
 |---|---|---|
+| **Dashboard** | Home page: memory, CPU and system-drive gauges, uptime, last cleanup, speed score, pending updates, startup count, quick actions | None (read-only) |
 | **Cleanup** | Scans and deletes temporary files | Only allowlisted temp folders |
 | **Speed up** | Analyzes the system, offers suggestions, applies them in one click | Depends on the suggestion (below) |
+| **Startup** | Apps that start with Windows, each with its icon and its on/off state; a button opens Task Manager to change them | None (read-only) |
+| **Disk** | Where the disk space goes: biggest folders of a drive, drill-down | None (strictly read-only) |
 | **Debloat** | All Win11Debloat settings and app removal | Registry + apps (with backup) |
+| **Services** | Background services with plain-language explanations of the well-known ones; a button opens the Windows Services console to change them | None (read-only) |
 | **Repair** | SFC, DISM, restore point | Windows' own repair tools |
+| **Restore** | Lists system restore points, creates a new one | Creates only; the app never deletes restore points |
 | **Updates** | `winget upgrade` | App updates |
-| **Settings** | Automatic speed-up, dry run mode, safety preferences | — |
+| **Difference** | What was added to this PC compared with a clean Windows 11 (folders, PATH, context menu, programs, with icons) | None (read-only) |
+| **Theme** | 7 themes (Dark, Light, GitHub Dark, GitHub Light, Purple, Cyber, Ocean) and the glass effect | Appearance only |
+| **Settings** | Language, automatic speed-up, dry run mode, safety preferences | — |
 
 Run modes:
 
@@ -44,6 +51,16 @@ mrd-cln/
 │   ├── conflicts.py            Detection of conflicting optimizer programs
 │   ├── debloat.py              Win11Debloat bridge (+ restore point)
 │   ├── regcheck.py             Compares Win11Debloat .reg files read-only
+│   ├── sysinfo.py              Read-only system facts for the Dashboard (memory, CPU, drive, uptime, startup count)
+│   ├── startup_apps.py         Startup entries + their on/off state (read-only)
+│   ├── services_mgr.py         Service list (read-only)
+│   ├── diskscan.py             Read-only folder size scan
+│   ├── restore_points.py       List/create system restore points
+│   ├── difference.py           Comparison with a stock Windows 11 install
+│   ├── icons.py                Program/folder icons via the Windows API (no Pillow)
+│   ├── i18n.py                 t()/N_(), language list, catalogs
+│   ├── locales/                One catalog per language (tr de fr es pt it ru pl ja zh ko) + _template.json
+│   ├── pages/                  One module per extra page (dashboard, startup, diskusage, services, restore)
 │   ├── maintenance.py          SFC/DISM, winget, Task Scheduler
 │   ├── settings.py             Persistent settings
 │   ├── system.py               Single process launch point (no shell, empty stdin)
@@ -55,6 +72,7 @@ mrd-cln/
 │   ├── Win11Debloat/           BYTE-IDENTICAL copy of upstream (491 files)
 │   └── Win11Debloat.manifest.json   SHA-256 of every file + upstream commit
 ├── tools/vendor_manifest.py    Writes/verifies the manifest
+├── tools/extract_strings.py    Collects every translatable text into locales/_template.json
 ├── tests/                      pytest safety and functional tests
 └── .gitattributes              Turns off line-ending conversion for vendor/**
 ```
@@ -224,6 +242,9 @@ A single difference fails the test. Note: the `System32\config\SYSTEM` and `SOFT
 | `test_debloat.py` | Verbatim copy, MIT license, parameter injection, blocked parameters, stopping without a restore point, command order |
 | `test_optimizer.py` | Suggestion rules, conflict detection (no false positives), blocking of automatic mode, interval, non-administrator mode, settings |
 | `test_static_safety.py` | No `shell=True`, `bcdedit`, `takeown`, `reg delete`, `vssadmin`, `Remove-Item`… in the source; deletion only in `safety.py` |
+| `test_dashboard.py` | sysinfo readers (CPU deltas, uptime, Run keys), gauges, tiles, the 2 s loop starting/stopping, language rebuild, hooks from the other pages |
+| `test_i18n.py`, `test_pages_i18n.py` | `t()` fallback and placeholders, live language switch, every page text translated into all 11 languages |
+| `test_github_themes.py`, `test_icons.py` | GitHub themes; icon extraction and PNG/alpha helpers |
 | `test_gui.py` | All tabs/themes, list interaction with real click events, radio group exclusivity, app search, scrolling to a category, the auto switch staying off on conflict, plain upper-case list headers |
 | `test_guard.py` | The test safety net itself |
 | `test_zz_final_system_integrity.py` | **Final test:** the system didn't change |
@@ -248,6 +269,11 @@ Nuitka `--onefile` produces `derlenmis_program\main.exe`. `vendor/` and `appicon
 - **Fonts:** Windows 11's *Segoe UI Variable* family (Display for headings, Text for body), *Cascadia Mono* for logs. Falls back to Segoe UI / Consolas. The window opens DPI-aware (no blurry text).
 - **Scrolling:** customtkinter's scrollable frame creates a separate native window for every row; with hundreds of rows, text slides and overlaps while scrolling. So all long lists (`widgets.CanvasList`) are **drawn on a single tk.Canvas**: checkboxes, radios, switches and "Apply" buttons are canvas items. Scrolling is a single paint, and text stays sharp in every frame.
 - **Glass effect (`glass.py`):** on Windows 11 22H2+, in dark themes. The whole window uses the DWM acrylic accent (`SetWindowCompositionAttribute`, `ACCENT_ENABLE_ACRYLICBLURBEHIND`) tinted with the theme's background color, macOS-vibrancy style. DWM composites Tk's GDI pixels additively over the blur, so the window ground is pure black (clear glass) and `gui.glass_palette()` dims the surface colors: cards and the sidebar show up as lighter translucent layers while text stays crisp. Nothing is click-through. The title bar can't be glass (an extended frame turns the accent black), so it gets a matching solid tint. It can be turned off on the Theme page; light themes and older Windows use a solid color.
+- **Pages (`mrdcln/pages`):** the newer tabs are one module each. A page module exposes `NAME` (English tab name, marked with `N_()`), `GLYPH`, `build(app, frame)` and `STRINGS` (its own translations, `{english: {code: text}}`). `pages/__init__.py` decides where each tab sits in the sidebar. A broken page module is skipped instead of stopping the app.
+- **Dashboard (`pages/dashboard.py`):** read-only. Gauges (RAM via `GlobalMemoryStatusEx`, CPU load from `GetSystemTimes` deltas, system drive via `shutil.disk_usage`) refresh every 2 s **only while the Dashboard is the active tab**; the loop ends by itself on another tab, when the window is destroyed or when the UI is rebuilt. Tiles show what other pages remembered in `settings.json` (`last_clean`, `last_speed`, `last_update_check`; a dry-run cleanup is not recorded) plus the number of HKCU/HKLM `Run` entries. Tiles and quick actions only switch tabs.
+- **Sidebar:** 13 tabs in compact rows; checked at the minimum window size (1020x700) in all 12 languages so no label is clipped and the status block always stays visible.
+- **Languages (`i18n.py`):** Turkish, English, German, French, Spanish, Portuguese, Italian, Russian, Polish, Japanese, Chinese (Simplified) and Korean. Every user-visible text goes through `t()`; a missing or broken translation falls back to English. Picking a language on the Settings page rebuilds the sidebar and pages at once (the open tab is kept); while a task is running the choice is only saved. Run `python tools/extract_strings.py` after adding or changing a text.
+- **Themes:** 7 themes; GitHub Dark/Light use GitHub's own colors. Light themes use a solid background (no glass).
 - **Threads:** long operations run in the background; UI updates go through a queue on the main thread (Tkinter isn't thread-safe).
 
 ---
