@@ -251,6 +251,7 @@ def nuitka_cmd(keep_cache: bool = True) -> list:
         "--include-package=mrdcln",
         "--include-data-dir=vendor=vendor",
         "--include-data-dir=appicon=appicon",
+        "--include-data-dir=fonts=fonts",
         f"--output-dir={DIST_DIR}", "--assume-yes-for-downloads",   # main.build stays as a cache
     ]
     if not keep_cache:

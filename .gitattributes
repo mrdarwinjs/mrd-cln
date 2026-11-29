@@ -1,3 +1,5 @@
 # Win11Debloat dosyalari upstream ile birebir (byte-for-byte) ayni kalmali.
 # Git'in satir sonu donusumu (autocrlf) hash dogrulamasini bozmasin.
 vendor/** -text
+*.ttf binary
+*.ico binary

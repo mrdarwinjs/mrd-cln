@@ -21,6 +21,7 @@ from typing import Callable, Optional
 import customtkinter as ctk
 
 from . import APP_NAME, VERSION, cleaner, conflicts, debloat, difference, glass, glass_probe, icons, maintenance, optimizer, paths, system
+from . import fonts as app_fonts
 from . import i18n
 from . import pages as page_mods
 from .i18n import N_, t
@@ -119,13 +120,16 @@ def glass_palette(t: dict) -> dict:
             "tint": t["bg"], "tint_opacity": 0.72}
 
 
-def _resolve_fonts() -> None:
+def _resolve_fonts(lang: str) -> None:
+    """Picks the families: the bundled Figtree where it has the language's letters, else Segoe."""
     global FONT_DISPLAY, FONT_TEXT, FONT_ICON, FONT_MONO
     try:
         fams = set(tkfont.families())
     except Exception:
         fams = set()
     pick = {k: next((f for f in v if f in fams), v[-1]) for k, v in _FONT_CHOICES.items()}
+    if app_fonts.FAMILY in fams and lang not in app_fonts.UNSUPPORTED_LANGS:
+        pick["display"] = pick["text"] = app_fonts.FAMILY
     FONT_DISPLAY, FONT_TEXT, FONT_ICON, FONT_MONO = pick["display"], pick["text"], pick["icon"], pick["mono"]
 
 
@@ -169,10 +173,11 @@ class App(ctk.CTk):
     IDLE_BUILD_GAP = 40        # ms between background pages (keeps clicks responsive)
 
     def __init__(self, dry_run: bool = False):
+        app_fonts.load()                                  # before Tk lists the font families
         super().__init__()
-        _resolve_fonts()
         self.settings = Settings()
         i18n.set_language(self.settings["language"])      # before any widget is built
+        _resolve_fonts(i18n.current())
         if dry_run:
             self.settings.data["dry_run"] = True
         self.theme_name = self.settings["theme"] if self.settings["theme"] in THEMES else "Dark"
@@ -2226,6 +2231,9 @@ class App(ctk.CTk):
         tab = tab or self.active_tab
         i18n.set_language(code)
         self._ui_lang = code
+        _resolve_fonts(code)
+        for key, font in self.fonts.items():              # the canvas lists share these objects
+            font.configure(family=FONT_DISPLAY if key == "head" else FONT_TEXT)
         if self._pulse_job:
             try:
                 self.after_cancel(self._pulse_job)
@@ -2336,6 +2344,11 @@ def run_gui(dry_run: bool = False) -> int:
     try:
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(2)   # crisp text (high DPI)
+    except Exception:
+        pass
+    try:
+        import ctypes   # own taskbar identity: the taskbar shows the app icon, not Python's
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("mrdarwinjs.mrdcleaner")
     except Exception:
         pass
     ctk.set_default_color_theme("blue")

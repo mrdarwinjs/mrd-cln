@@ -1,6 +1,6 @@
 # mrd cleaner — Technical Documentation
 
-> Version 0.9.8 · Python 3.12+ · Windows 10/11 · GPL-3.0
+> Version 0.9.9 · Python 3.12+ · Windows 10/11 · GPL-3.0
 > Win11Debloat integration: [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT)
 
 This document explains **how the project works**, **how it protects system files** and **how it is tested**. For a user-facing introduction see [README.md](README.md).
@@ -65,6 +65,7 @@ mrd-cln/
 │   ├── settings.py             Persistent settings
 │   ├── system.py               Single process launch point (no shell, empty stdin)
 │   ├── paths.py                App/data folders
+│   ├── fonts.py                Loads the bundled font
 │   ├── gui.py                  customtkinter GUI (sidebar + pages)
 │   ├── widgets.py              CanvasList: a smooth-scrolling list drawn on a single canvas
 │   └── glass.py                Windows 11 glass (acrylic) background
@@ -72,6 +73,8 @@ mrd-cln/
 │   ├── Win11Debloat/           BYTE-IDENTICAL copy of upstream (491 files)
 │   └── Win11Debloat.manifest.json   SHA-256 of every file + upstream commit
 ├── tools/vendor_manifest.py    Writes/verifies the manifest
+├── tools/make_icon.py          Draws appicon/favicon.ico
+├── fonts/                      Bundled interface font (Figtree, OFL)
 ├── tools/extract_strings.py    Collects every translatable text into locales/_template.json
 ├── tests/                      pytest safety and functional tests
 └── .gitattributes              Turns off line-ending conversion for vendor/**
@@ -246,6 +249,7 @@ A single difference fails the test. Note: the `System32\config\SYSTEM` and `SOFT
 | `test_i18n.py`, `test_pages_i18n.py` | `t()` fallback and placeholders, live language switch, every page text translated into all 11 languages |
 | `test_github_themes.py`, `test_icons.py` | GitHub themes; icon extraction and PNG/alpha helpers |
 | `test_ui_lazy.py` | Lazy page building: on demand, idle completion, theme and language changes with pages still pending |
+| `test_ui_fonts.py` | Bundled font per language, font and icon files, builder embeds them |
 | `test_gui.py` | All tabs/themes, list interaction with real click events, radio group exclusivity, app search, scrolling to a category, the auto switch staying off on conflict, plain upper-case list headers |
 | `test_guard.py` | The test safety net itself |
 | `test_zz_final_system_integrity.py` | **Final test:** the system didn't change |
@@ -260,14 +264,15 @@ A single difference fails the test. Note: the `System32\config\SYSTEM` and `SOFT
 python builder.py
 ```
 
-Nuitka `--onefile` produces `derlenmis_program\main.exe`. `vendor/` and `appicon/` are embedded in the EXE, and the EXE asks for administrator rights (`--windows-uac-admin`). Because the onefile temp folder is deleted when the program exits, Win11Debloat is copied to `%LOCALAPPDATA%\mrd-cln\Win11Debloat\` and run from there (the copy is stamped with the manifest hash).
+Nuitka `--onefile` produces `derlenmis_program\main.exe`. `vendor/`, `appicon/` and `fonts/` are embedded in the EXE, and the EXE asks for administrator rights (`--windows-uac-admin`). Because the onefile temp folder is deleted when the program exits, Win11Debloat is copied to `%LOCALAPPDATA%\mrd-cln\Win11Debloat\` and run from there (the copy is stamped with the manifest hash).
 
 ---
 
 ## 9. Interface
 
 - **Layout:** navigation bar on the left (Segoe Fluent icons), page on the right. Pages are laid out so they don't need scrolling; list and log areas fill the remaining height.
-- **Fonts:** Windows 11's *Segoe UI Variable* family (Display for headings, Text for body), *Cascadia Mono* for logs. Falls back to Segoe UI / Consolas. The window opens DPI-aware (no blurry text).
+- **Fonts:** the bundled *Figtree* (`fonts/`, registered for this process only, nothing is installed), *Cascadia Mono* for logs. Russian, Japanese, Chinese and Korean use Windows 11's *Segoe UI Variable* because Figtree lacks those letters; it is also the fallback if the font can't be loaded.
+- **Icon:** `appicon/favicon.ico` is drawn by `tools/make_icon.py`. The window opens DPI-aware (no blurry text).
 - **Scrolling:** customtkinter's scrollable frame creates a separate native window for every row; with hundreds of rows, text slides and overlaps while scrolling. So all long lists (`widgets.CanvasList`) are **drawn on a single tk.Canvas**: checkboxes, radios, switches and "Apply" buttons are canvas items. Scrolling is a single paint, and text stays sharp in every frame.
 - **Glass effect (`glass.py`):** on Windows 11 22H2+, in dark themes. The whole window uses the DWM acrylic accent (`SetWindowCompositionAttribute`, `ACCENT_ENABLE_ACRYLICBLURBEHIND`) tinted with the theme's background color, macOS-vibrancy style. DWM composites Tk's GDI pixels additively over the blur, so the window ground is pure black (clear glass) and `gui.glass_palette()` dims the surface colors: cards and the sidebar show up as lighter translucent layers while text stays crisp. Nothing is click-through. The title bar can't be glass (an extended frame turns the accent black), so it gets a matching solid tint. It can be turned off on the Theme page; light themes and older Windows use a solid color.
 - **Speed:** only the visible page is built at startup; the others are built one at a time once the window is up (`App._idle_build`), or on first visit. A tab switch repaints only the two sidebar rows that changed, and a theme change unmaps the background pages so they are not redrawn.
@@ -283,4 +288,5 @@ Nuitka `--onefile` produces `derlenmis_program\main.exe`. `vendor/` and `appicon
 ## 10. License
 
 - mrd cleaner: **GPL-3.0** ([LICENSE](LICENSE))
+- Figtree font: **SIL OFL 1.1**, © The Figtree Project Authors ([fonts/OFL.txt](fonts/OFL.txt))
 - Win11Debloat: **MIT**, © Raphire ([vendor/Win11Debloat/LICENSE](vendor/Win11Debloat/LICENSE)). MIT is compatible with GPL-3.0; the copyright and license notices are preserved.

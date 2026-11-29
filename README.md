@@ -2,7 +2,7 @@
 
 A small cleanup and speed-up tool I wrote for Windows 10/11. It clears out temp files, looks at your system and suggests what could be improved, and it ships with [Win11Debloat](https://github.com/Raphire/Win11Debloat) built in. The thing I cared about most was never touching system files, which is why the test side is a bit crowded.
 
-Current version: **0.9.8** (rc)
+Current version: **0.9.9** (rc)
 
 ## What it does
 
@@ -61,5 +61,7 @@ It runs the whole test suite before building and refuses to build if even one te
 ## License
 
 GNU GPL v3.0, see [LICENSE](LICENSE). The program comes as is, with no warranty.
+
+The interface font is [Figtree](https://github.com/erikdkennedy/figtree), under the SIL Open Font License ([fonts/OFL.txt](fonts/OFL.txt)).
 
 Win11Debloat is Raphire's project and is MIT licensed ([vendor/Win11Debloat/LICENSE](vendor/Win11Debloat/LICENSE)). It sits unmodified under `vendor/Win11Debloat`.

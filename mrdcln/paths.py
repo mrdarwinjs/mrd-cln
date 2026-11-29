@@ -7,6 +7,7 @@ APP_DIR = Path(__file__).resolve().parent.parent
 VENDOR_DIR = APP_DIR / "vendor" / "Win11Debloat"
 VENDOR_MANIFEST = APP_DIR / "vendor" / "Win11Debloat.manifest.json"
 ICON_PATH = APP_DIR / "appicon" / "favicon.ico"
+FONTS_DIR = APP_DIR / "fonts"
 
 
 def data_dir() -> Path:
