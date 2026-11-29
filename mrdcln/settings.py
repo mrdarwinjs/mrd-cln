@@ -11,6 +11,8 @@ from . import paths
 DEFAULTS: dict[str, Any] = {
     "theme": "Dark",
     "glass": True,                    # Windows 11 glass (acrylic) effect
+    "glass_user_set": False,          # True once the user picked glass on/off in the Theme page
+    "glass_auto_checked": False,      # True once the first-run performance check has run
     "auto_optimize": False,           # Automatic PC speed-up
     "auto_interval_hours": 24,        # Minimum hours between runs
     "auto_include_debloat": True,     # Win11Debloat performance tweaks in auto mode
@@ -39,6 +41,12 @@ class Settings:
                 for k, v in raw.items():
                     if k in DEFAULTS:
                         self.data[k] = v
+                # Files from before the auto check: save() always wrote every default, so only
+                # "glass": false is a real user choice (the probe must not override it); an old
+                # "glass": true is just the default and still gets the first-run check.
+                if raw.get("glass") is False and "glass_user_set" not in raw:
+                    self.data["glass_user_set"] = True
+                    self.data["glass_auto_checked"] = True
         except (OSError, ValueError):
             pass  # corrupt/missing file: defaults
         # Theme names were Turkish before 0.9.2; keep the user's pick.

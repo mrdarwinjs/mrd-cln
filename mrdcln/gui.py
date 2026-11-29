@@ -5,8 +5,9 @@ Design notes:
   doesn't drift or overlap while scrolling.
 - Pages are laid out so they never need to scroll; flexible areas
   (list, log) fill the remaining height.
-- On Windows 11 the window background is drawn with DWM acrylic (glass); all
-  text sits on opaque cards on top of it, so it stays readable.
+- On Windows 11 the whole window is tinted acrylic glass (see glass.py). In
+  glass mode the palette switches to `glass_palette()`: cards and the sidebar
+  become light translucent layers over the blur, like macOS vibrancy.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from typing import Callable, Optional
 
 import customtkinter as ctk
 
-from . import APP_NAME, VERSION, cleaner, conflicts, debloat, glass, maintenance, optimizer, paths, system
+from . import APP_NAME, VERSION, cleaner, conflicts, debloat, difference, glass, glass_probe, maintenance, optimizer, paths, system
 from .settings import Settings
 from .widgets import CanvasList, Item, _rounded
 
@@ -35,33 +36,65 @@ FONT_DISPLAY = FONT_TEXT = FONT_ICON = FONT_MONO = "Segoe UI"
 # glass=True: the glass background can be used on Windows 11 (dark themes).
 THEMES = {
     "Dark": {"bg": "#0b0e14", "side": "#11151d", "card": "#161b24", "card2": "#1e2430", "text": "#e6edf3",
-                 "subtext": "#9aa7b4", "border": "#2b3340", "accent": "#7c5cff", "accent_hover": "#9478ff",
+                 "subtext": "#9aa7b4", "border": "#2b3340", "sep": "#1c2330", "accent": "#7c5cff", "accent_hover": "#9478ff",
                  "accent_text": "#b9a8ff", "warn": "#f0b429", "good": "#3fb950", "box": "#4a5464",
                  "hover": "#1f2632", "mode": "dark", "glass": True},
     "Light": {"bg": "#eef1f6", "side": "#ffffff", "card": "#ffffff", "card2": "#f3f5f9", "text": "#1f2328",
-                 "subtext": "#57606a", "border": "#d6dbe3", "accent": "#0969da", "accent_hover": "#218bff",
+                 "subtext": "#57606a", "border": "#d6dbe3", "sep": "#e5e5ea", "accent": "#0969da", "accent_hover": "#218bff",
                  "accent_text": "#0969da", "warn": "#9a6700", "good": "#1a7f37", "box": "#8c959f",
                  "hover": "#eef3fb", "mode": "light", "glass": False},
     "Purple": {"bg": "#0e0a14", "side": "#160f1f", "card": "#1b1326", "card2": "#251a33", "text": "#efe7fa",
-            "subtext": "#b3a3c7", "border": "#3a2a50", "accent": "#a855f7", "accent_hover": "#c084fc",
+            "subtext": "#b3a3c7", "border": "#3a2a50", "sep": "#2a1e3d", "accent": "#a855f7", "accent_hover": "#c084fc",
             "accent_text": "#d8b4fe", "warn": "#f5c451", "good": "#4ade80", "box": "#5b4a73",
             "hover": "#24193a", "mode": "dark", "glass": True},
     "Cyber": {"bg": "#050806", "side": "#0a100c", "card": "#0d1510", "card2": "#132019", "text": "#c8ffd6",
-              "subtext": "#7fc796", "border": "#1d3a26", "accent": "#00c853", "accent_hover": "#2ee67a",
+              "subtext": "#7fc796", "border": "#1d3a26", "sep": "#17291d", "accent": "#00c853", "accent_hover": "#2ee67a",
               "accent_text": "#4dff88", "warn": "#ffd54f", "good": "#4dff88", "box": "#2f5a3d",
               "hover": "#122019", "mode": "dark", "glass": True},
     "Ocean": {"bg": "#060b14", "side": "#0b1322", "card": "#0f192b", "card2": "#15223a", "text": "#dbe9ff",
-                "subtext": "#8fb0d9", "border": "#1f3557", "accent": "#2f81f7", "accent_hover": "#58a6ff",
+                "subtext": "#8fb0d9", "border": "#1f3557", "sep": "#182a46", "accent": "#2f81f7", "accent_hover": "#58a6ff",
                 "accent_text": "#79b8ff", "warn": "#e3b341", "good": "#56d364", "box": "#3b5478",
                 "hover": "#14233b", "mode": "dark", "glass": True},
 }
 
 # (name, Segoe Fluent Icons glyph)
 TABS = [("Cleanup", ""), ("Speed up", ""), ("Debloat", ""), ("Repair", ""),
-        ("Updates", ""), ("Theme", ""), ("Settings", "")]
+        ("Updates", ""), ("Difference", ""), ("Theme", ""), ("Settings", "")]
 TAB_NAMES = [t for t, _ in TABS]
 KEEP = "keep"
 REC_LABEL = {"safe": "safe", "optional": "optional", "unsafe": "RISKY"}
+
+
+def _scale(color: str, k: float) -> str:
+    """Scales a '#rrggbb' color's channels by k (k < 1 = darker)."""
+    h = color.lstrip("#")
+    return "#" + "".join(f"{min(255, round(int(h[i:i + 2], 16) * k)):02x}" for i in (0, 2, 4))
+
+
+def _lift(color: str, toward: str, k: float) -> str:
+    """Mixes color toward another '#rrggbb' color by k (0 = color, 1 = toward). Used for soft hover fills."""
+    a, b = color.lstrip("#"), toward.lstrip("#")
+    return "#" + "".join(f"{round(int(a[i:i + 2], 16) * (1 - k) + int(b[i:i + 2], 16) * k):02x}" for i in (0, 2, 4))
+
+
+def glass_palette(t: dict) -> dict:
+    """The theme's colors for glass mode.
+
+    DWM adds Tk's pixels ON TOP of the tinted blur (see glass.py), so a surface color is
+    "how much lighter than the glass" it looks: black = clear glass, a dim color = a
+    frosted translucent layer. Surfaces are therefore dimmed versions of the theme
+    colors; text and accents stay as they are.
+    """
+    return {**t,
+            "bg": glass.GLASS_BG,
+            "side": _scale(t["side"], 0.55),
+            "card": _scale(t["card"], 0.6),
+            "card2": _scale(t["card2"], 0.75),
+            "hover": _scale(t["hover"], 0.95),
+            "border": _scale(t["border"], 0.85),
+            "sep": t["sep"],                    # hairlines stay light enough to read as a lit edge on the dimmed card
+            "menu": t["card2"],                 # native popup menus are not glass: keep them solid
+            "tint": t["bg"], "tint_opacity": 0.72}
 
 
 def _resolve_fonts() -> None:
@@ -87,8 +120,11 @@ class App(ctk.CTk):
         self._pulse_job = None
         self.is_admin = system.is_admin()      # fixed for the process lifetime; not re-queried on every status update
         self.glass_on = False
+        self._glass_failed = False   # enable() refused once: stay solid for this session
+        self.glass_mode = self._want_glass()   # decides pal: widgets are created with the right palette
         self.themed: list[tuple[object, str]] = []
         self.lists: list[CanvasList] = []
+        self.logs: list[ctk.CTkTextbox] = []
         self.nav: dict[str, tuple] = {}
         self.frames: dict[str, ctk.CTkFrame] = {}
         self._ui_queue: "queue.Queue[Callable[[], None]]" = queue.Queue()
@@ -117,7 +153,7 @@ class App(ctk.CTk):
             pass
         # appearance mode and window background BEFORE widgets are created: changing them later redraws everything
         ctk.set_appearance_mode(self.pal["mode"])
-        self.configure(fg_color=glass.GLASS_BG if self._want_glass() else self.pal["bg"])
+        self.configure(fg_color=self.pal["bg"])
         self._build_shell()
         self.apply_theme(self.theme_name, initial=True)
         self.switch_tab(TAB_NAMES[0])
@@ -125,13 +161,20 @@ class App(ctk.CTk):
         self.bind_all("<<NextWindow>>", lambda e: self._focus_step(e, True))
         self.bind_all("<<PrevWindow>>", lambda e: self._focus_step(e, False))
         self.after(50, self._drain_ui_queue)
+        self.after(1500, self._maybe_probe_glass)  # first run only: is the glass effect too slow here?
         if self.settings["auto_optimize"]:
             self.after(2000, self._startup_auto)
 
     # ================================================================= helpers
     @property
     def pal(self) -> dict:
-        return THEMES[self.theme_name]
+        t = THEMES[self.theme_name]
+        if not self.glass_mode:
+            return t
+        cache = self.__dict__.setdefault("_glass_pal", {})
+        if self.theme_name not in cache:
+            cache[self.theme_name] = glass_palette(t)
+        return cache[self.theme_name]
 
     def reg(self, widget, role: str):
         self.themed.append((widget, role))
@@ -171,8 +214,9 @@ class App(ctk.CTk):
         return self.styled(ctk.CTkButton, parent, kind, text=text, command=command, height=kw.pop("height", 38),
                            corner_radius=10, font=(FONT_TEXT, 13, "bold"), **kw)
 
-    def make_list(self, parent, on_change=None) -> CanvasList:
+    def make_list(self, parent, on_change=None, fit_content=False) -> CanvasList:
         lst = CanvasList(parent, palette=lambda: self.pal, fonts=self.fonts, on_change=on_change,
+                         fit_content=fit_content,
                          **self._style("card"))
         self.reg(lst, "card")
         self.reg(lst.scroll, "scroll")
@@ -181,16 +225,37 @@ class App(ctk.CTk):
 
     def make_log(self, parent, height=140):
         c = self.card(parent)
+        hdr = ctk.CTkFrame(c, fg_color="transparent")
+        hdr.pack(fill="x", padx=12, pady=(8, 0))
+        self.label(hdr, "Activity log", role="sub", size=11, weight="bold").pack(side="left")
         box = self.styled(ctk.CTkTextbox, c, "log", height=height, corner_radius=10, font=(FONT_MONO, 12),
                           border_width=0, state="disabled", wrap="word")
-        box.pack(fill="both", expand=True, padx=8, pady=8)
+        box.pack(fill="both", expand=True, padx=8, pady=(4, 8))
+        box.tag_config("placeholder", foreground=self.pal["subtext"])
+        self.logs.append(box)
+        empty = True  # True while only the placeholder is shown
+
+        def show_placeholder() -> None:
+            nonlocal empty
+            box.configure(state="normal")
+            box.delete("1.0", "end")
+            box.insert("1.0", "Task output will appear here.", "placeholder")
+            box.configure(state="disabled")
+            empty = True
+
+        self.button(hdr, "Clear", show_placeholder, kind="secondary", width=64, height=26).pack(side="right")
+        show_placeholder()
 
         def write(msg: str) -> None:
             if msg is None:
                 return
 
             def _do():
+                nonlocal empty
                 box.configure(state="normal")
+                if empty:  # first real line replaces the placeholder
+                    box.delete("1.0", "end")
+                    empty = False
                 box.insert("end", f"{msg}\n")
                 box.see("end")
                 box.configure(state="disabled")
@@ -214,6 +279,23 @@ class App(ctk.CTk):
         self.label(c, subtitle, role="sub", size=13, wraplength=760).grid(row=1, column=1, sticky="nw", padx=padx,
                                                                          pady=(0, 14))
         return c
+
+    def _auto_wrap(self, label, slack: int = 8):
+        """Keeps a wrapping label's wraplength equal to its real width so its text never runs under the buttons."""
+        state = {"width": 0, "wrap": None}
+
+        def fit(_event=None):
+            w = label.winfo_width()
+            if w < 50 or abs(w - state["width"]) <= 3:
+                return
+            state["width"] = w
+            wrap = w - slack
+            if wrap != state["wrap"]:
+                state["wrap"] = wrap
+                label.configure(wraplength=wrap)
+
+        label.bind("<Configure>", fit, add="+")
+        return label
 
     def run_bg(self, work: Callable[[], None], done: Optional[Callable[[], None]] = None) -> None:
         if self.busy:
@@ -362,7 +444,8 @@ class App(ctk.CTk):
         self.content.grid_rowconfigure(0, weight=1)
 
         builders = {"Cleanup": self._page_clean, "Speed up": self._page_speed, "Debloat": self._page_debloat,
-                    "Repair": self._page_repair, "Updates": self._page_updates, "Theme": self._page_theme,
+                    "Repair": self._page_repair, "Updates": self._page_updates,
+                    "Difference": self._page_difference, "Theme": self._page_theme,
                     "Settings": self._page_settings}
         for name in TAB_NAMES:
             f = ctk.CTkFrame(self.content, fg_color="transparent")
@@ -432,8 +515,8 @@ class App(ctk.CTk):
         """Theme colors for a role. Used both at creation (passed to the constructor) and on theme change."""
         p = self.pal
         return {
-            "card": dict(fg_color=p["card"], border_color=p["border"]),
-            "side": dict(fg_color=p["side"], border_color=p["border"]),
+            "card": dict(fg_color=p["card"], border_color=p["sep"]),
+            "side": dict(fg_color=p["side"], border_color=p["sep"]),
             "text": dict(text_color=p["text"]),
             "sub": dict(text_color=p["subtext"]),
             "warn": dict(text_color=p["warn"]),
@@ -441,8 +524,8 @@ class App(ctk.CTk):
             "accent": dict(text_color=p["accent_text"]),
             "log": dict(fg_color=p["card2"], text_color=p["text"], scrollbar_button_color=p["box"]),
             "primary": dict(fg_color=p["accent"], text_color="#ffffff", hover_color=p["accent_hover"]),
-            "secondary": dict(fg_color=p["card2"], border_width=1, border_color=p["border"], text_color=p["text"],
-                              hover_color=p["hover"]),
+            "secondary": dict(fg_color=p["card2"], border_width=0, text_color=p["text"],
+                              hover_color=_lift(p["card2"], p["text"], 0.08)),
             "option": dict(fg_color=p["card2"], button_color=p["accent"], button_hover_color=p["accent_hover"],
                            text_color=p["text"]),
             "entry": dict(fg_color=p["card2"], border_color=p["border"], text_color=p["text"]),
@@ -453,17 +536,20 @@ class App(ctk.CTk):
         }.get(role, {})
 
     def _want_glass(self) -> bool:
-        p = self.pal
-        return bool(p["glass"] and self.settings.get("glass", True) and glass.supported())
+        return bool(THEMES[self.theme_name]["glass"] and self.settings.get("glass", True) and glass.supported()
+                    and not getattr(self, "_glass_failed", False))
 
     def apply_theme(self, name: str, initial: bool = False):
         """Applies the theme. initial=True: widgets were already created with the right colors, no repaint."""
         self.theme_name = name
-        p = self.pal
         use_glass = self._want_glass()
+        if initial and use_glass != self.glass_mode:
+            initial = False  # created with the other palette: repaint
+        self.glass_mode = use_glass
+        p = self.pal
         if not initial:
             ctk.set_appearance_mode(p["mode"])
-            self._paint_bg(glass.GLASS_BG if use_glass else p["bg"])
+            self._paint_bg(p["bg"])
             alive = []
             for w, role in self.themed:
                 try:
@@ -478,19 +564,30 @@ class App(ctk.CTk):
             self.themed = alive
             for lst in self.lists:
                 lst.render_keep_scroll()
+            for log in self.logs:
+                log.tag_config("placeholder", foreground=p["subtext"])
             self._paint_theme_cards()
             self._paint_footer()
+            self._paint_placeholders()
         self._paint_nav()
         self.update_idletasks()
         if use_glass:
-            self.glass_on = glass.enable(self)
-            if not self.glass_on:  # not supported: fall back to a plain background
-                self._paint_bg(p["bg"])
+            self.glass_on = glass.enable(self, p["tint"], p["tint_opacity"], p["border"])
+            if not self.glass_on:  # refused by the system: repaint everything with the solid palette
+                self._glass_failed = True
+                self.apply_theme(name)
         else:
             if self.glass_on:
                 glass.disable(self)
             self.glass_on = False
             glass.dark_titlebar(self, p["mode"] == "dark")
+
+    def _paint_placeholders(self) -> None:
+        """The big "?" placeholders are neutral gray; the role repaint above made them accent-colored."""
+        for name in ("clean_total", "speed_score", "upd_count"):
+            w = getattr(self, name, None)
+            if w is not None and w.cget("text") == "?":
+                w.configure(text_color=self.pal["subtext"])
 
     def _paint_bg(self, bg: str) -> None:
         self.configure(fg_color=bg)
@@ -508,13 +605,14 @@ class App(ctk.CTk):
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
-        self.clean_total = self.label(top, "—", role="accent", size=34, weight="bold", family=FONT_DISPLAY)
+        self.clean_total = self.label(top, "?", role="accent", size=34, weight="bold", family=FONT_DISPLAY,
+                                      text_color=self.pal["subtext"])
         self.clean_total.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
         self.clean_title = self.label(top, "Not scanned yet", size=16, weight="bold")
         self.clean_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.clean_sub = self.label(top, "Click «Scan» to see how much space you can free up.", role="sub", size=12,
-                                    wraplength=420)
-        self.clean_sub.grid(row=1, column=1, sticky="nw", pady=(0, 14))
+        self.clean_sub = self._auto_wrap(self.label(top, "Click «Scan» to see how much space you can free up.",
+                                                    role="sub", size=12, wraplength=420))
+        self.clean_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
         self.clean_btn_clean = self.button(btns, "Clean", self.do_clean, width=130)
@@ -558,13 +656,16 @@ class App(ctk.CTk):
         items = [i for i in self.clean_list.items if i.kind == "check"]
         sel = [i for i in items if i.checked]
         self.clean_btn_all.configure(text="Select none" if items and len(sel) == len(items) else "Select all")
+        if self.busy:
+            return  # a scan/cleanup owns the summary card until it finishes
         if not self._clean_sizes:
             self.clean_sub.configure(text=f"{len(sel)}/{len(items)} areas selected  ·  Click «Scan» to see how much "
                                           f"space you can free up.")
             return
         total = sum(self._clean_sizes.get(i.key, 0) for i in sel)
         self.clean_total.configure(text=cleaner.human_size(total), text_color=self.pal["accent_text"])
-        self.clean_title.configure(text="can be freed" if total else "Nothing to clean")
+        self.clean_title.configure(text="can be freed" if total else
+                                   "Nothing to clean" if sel else "No areas selected")
         self.clean_sub.configure(text=f"{len(sel)}/{len(items)} areas selected  ·  last scan {self._clean_scanned_at}"
                                       f"  ·  recent files are kept")
 
@@ -685,13 +786,14 @@ class App(ctk.CTk):
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
-        self.speed_score = self.label(top, "—", role="accent", size=34, weight="bold", family=FONT_DISPLAY)
+        self.speed_score = self.label(top, "?", role="accent", size=34, weight="bold", family=FONT_DISPLAY,
+                                      text_color=self.pal["subtext"])
         self.speed_score.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
         self.speed_title = self.label(top, "Not analyzed yet", size=16, weight="bold")
         self.speed_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.speed_summary = self.label(top, "«Analyze» inspects your system read-only; nothing is changed.",
-                                        role="sub", size=12, wraplength=420)
-        self.speed_summary.grid(row=1, column=1, sticky="nw", pady=(0, 14))
+        self.speed_summary = self._auto_wrap(self.label(top, "«Analyze» inspects your system read-only; nothing is "
+                                                             "changed.", role="sub", size=12, wraplength=420))
+        self.speed_summary.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
         self.speed_btn_safe = self.button(btns, "Apply safe suggestions", self.do_apply_safe, kind="secondary",
@@ -931,9 +1033,9 @@ class App(ctk.CTk):
         self.db_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
         self.db_title = self.label(top, "Nothing selected yet", size=16, weight="bold")
         self.db_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.db_sub = self.label(top, "Pick a preset or check items one by one in the list.", role="sub", size=12,
-                                 wraplength=380)
-        self.db_sub.grid(row=1, column=1, sticky="nw", pady=(0, 14))
+        self.db_sub = self._auto_wrap(self.label(top, "Pick a preset or check items one by one in the list.",
+                                                 role="sub", size=12, wraplength=380))
+        self.db_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
         seg = self.styled(ctk.CTkFrame, btns, "panel", corner_radius=12)
@@ -1015,6 +1117,31 @@ class App(ctk.CTk):
         f.grid_rowconfigure(3, weight=1)
         self._db_view = "features"
         self._db_refresh()
+        self._db_load_applied()
+
+    def _db_load_applied(self) -> None:
+        """Checks which settings are already in effect (registry, read-only) without blocking the UI."""
+        bridge = self.bridge
+
+        def work():
+            try:
+                states = bridge.applied_states()
+            except Exception:  # a broken .reg file or registry access must never break the page
+                return
+            self.ui(self._db_mark_applied, states)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _db_mark_applied(self, states: dict) -> None:
+        """Tags settings that are already applied; they stay unchecked so nothing is re-applied by accident."""
+        self.db_applied = {fid for fid, on in states.items() if on}
+        for it in self.db_list.items:
+            if it.kind not in ("check", "radio"):
+                continue
+            base = it.data.setdefault("right_base", it.right)
+            fid = it.data.get("feature")
+            it.right = "  ·  ".join(x for x in ("✔ applied" if fid in self.db_applied else "", base) if x)
+        self.db_list.render_keep_scroll()
 
     # summary card and category counters
     def _db_refresh(self, _it=None):
@@ -1025,7 +1152,9 @@ class App(ctk.CTk):
         risky = sum(1 for x in feats if x in b.features and b.features[x].risky)
         reboot = any(b.features[x].requires_reboot for x in feats if x in b.features)
         self.db_count.configure(text=str(n), text_color=p["accent_text"] if n else p["subtext"])
-        if n:
+        if self.busy:
+            pass  # Win11Debloat is running: keep the "applying…" title and sub-line
+        elif n:
             self.db_title.configure(text="changes selected")
             parts = [f"{len(feats)} settings"] + ([f"{len(apps)} apps to remove"] if apps else [])
             if reboot:
@@ -1206,11 +1335,16 @@ class App(ctk.CTk):
 
     def _db_finish(self, rc, dry: bool):
         self._db_progress(False)
-        self._db_refresh()
         p = self.pal
+        if rc == 0 and not dry:
+            self._db_clear()  # applied: clear the selection so Apply can't re-run the same changes by accident
+            self._db_load_applied()
+        else:
+            self._db_refresh()
         if rc == 0:
             self.db_title.configure(text="dry run complete" if dry else "changes applied")
-            self.db_sub.configure(text="✔ Win11Debloat finished successfully. Some settings need a restart.",
+            self.db_sub.configure(text="✔ Dry run finished; nothing was changed. See the log below." if dry else
+                                  "✔ Win11Debloat finished successfully. Some settings need a restart.",
                                   text_color=p["good"])
         else:
             self.db_title.configure(text="couldn't finish applying")
@@ -1240,9 +1374,10 @@ class App(ctk.CTk):
         self.rep_icon.grid(row=0, column=0, rowspan=2, padx=(20, 12), pady=12, sticky="w")
         self.rep_title = self.label(top, "Ready to repair", size=16, weight="bold")
         self.rep_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.rep_sub = self.label(top, "Recommended order: DISM repair first, then an SFC scan. "
-                                       "These tools never delete files.", role="sub", size=12, wraplength=600)
-        self.rep_sub.grid(row=1, column=1, sticky="nw", pady=(0, 14))
+        self.rep_sub = self._auto_wrap(self.label(top, "Recommended order: DISM repair first, then an SFC scan. "
+                                                       "These tools never delete files.", role="sub", size=12,
+                                                  wraplength=600))
+        self.rep_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         if not self.is_admin:
             self.button(top, "Open as administrator", self._relaunch_ask, kind="secondary", width=160).grid(
                 row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
@@ -1347,6 +1482,68 @@ class App(ctk.CTk):
             "rp", "Restore point", bool(holder.get("ok")),
             "System state saved." if holder.get("ok") else "Couldn't create it; is System Protection turned on?"))
 
+    # ================================================================= DIFFERENCE
+    def _page_difference(self, f):
+        self.page_header(f, "Difference", "What has been added to this PC compared with a clean Windows 11 "
+                                            "install. Read-only: nothing is changed or removed here.")
+        # --- summary card: total + per-category counts + scan button
+        top = self.card(f)
+        top.grid(row=1, column=0, sticky="ew")
+        top.grid_columnconfigure(1, weight=1)
+        self.diff_count = self.label(top, "?", role="accent", size=34, weight="bold", family=FONT_DISPLAY,
+                                     text_color=self.pal["subtext"])
+        self.diff_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
+        self.diff_title = self.label(top, "Not scanned yet", size=16, weight="bold")
+        self.diff_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
+        self.diff_sub = self._auto_wrap(self.label(top, "Click «Scan» to compare this PC with a stock Windows 11 "
+                                                        "install.", role="sub", size=12, wraplength=430))
+        self.diff_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
+        self.diff_btn = self.button(top, "Scan", self._diff_scan, width=120)
+        self.diff_btn.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
+
+        # --- result list: one header per category
+        self.diff_list = self.make_list(f)
+        self.diff_list.grid(row=2, column=0, sticky="nsew", pady=10)
+        self.diff_list.set_items([Item("hint", "text", "Click «Scan» to see what was added.", tone="muted")])
+        f.grid_rowconfigure(2, weight=1)
+
+    def _diff_scan(self):
+        if self.busy:
+            self.warn("Another task is still running, please wait.")
+            return
+        self.diff_btn.configure(state="disabled")
+        self.diff_title.configure(text="Scanning…")
+        self.diff_sub.configure(text="Reading folders, PATH, context menus and installed programs. "
+                                     "This takes a few seconds.")
+        holder: dict = {}
+
+        def work():
+            holder["res"] = difference.scan()
+
+        self.run_bg(work, done=lambda: self._diff_show(holder.get("res")))
+
+    def _diff_show(self, res):
+        self.diff_btn.configure(state="normal")
+        if res is None:
+            self.diff_title.configure(text="Scan failed")
+            self.diff_sub.configure(text="Could not read the system. Try again.")
+            return
+        p = self.pal
+        counts = {k: len(res.get(k, [])) for k in difference.CATEGORIES}
+        total = sum(counts.values())
+        self.diff_count.configure(text=str(total), text_color=p["accent_text"] if total else p["good"])
+        self.diff_title.configure(text=f"{total} additions found" if total else "Matches a clean install")
+        self.diff_sub.configure(text="  ·  ".join(f"{difference.CATEGORY_TITLES[k].replace('Extra ', '')}: {counts[k]}"
+                                                  for k in difference.CATEGORIES))
+        items: list[Item] = []
+        for cat in difference.CATEGORIES:
+            entries = res.get(cat, [])
+            items.append(Item(f"hdr_{cat}", "header", f"{difference.CATEGORY_TITLES[cat]} ({len(entries)})"))
+            if not entries:
+                items.append(Item(f"none_{cat}", "text", "Nothing extra found.", tone="muted"))
+            items += [Item(f"{cat}_{i}", "text", e.name, sub=e.detail) for i, e in enumerate(entries)]
+        self.diff_list.set_items(items)
+
     # ================================================================= UPDATES
     def _page_updates(self, f):
         self.page_header(f, "Software Updates", "Check your installed apps with winget and update them "
@@ -1355,13 +1552,14 @@ class App(ctk.CTk):
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
-        self.upd_count = self.label(top, "–", role="accent", size=34, weight="bold", family=FONT_DISPLAY)
+        self.upd_count = self.label(top, "?", role="accent", size=34, weight="bold", family=FONT_DISPLAY,
+                                    text_color=self.pal["subtext"])
         self.upd_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
         self.upd_title = self.label(top, "Not checked yet", size=16, weight="bold")
         self.upd_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.upd_sub = self.label(top, "Click «Check» to find apps with available updates.", role="sub", size=12,
-                                  wraplength=430)
-        self.upd_sub.grid(row=1, column=1, sticky="nw", pady=(0, 14))
+        self.upd_sub = self._auto_wrap(self.label(top, "Click «Check» to find apps with available updates.",
+                                                  role="sub", size=12, wraplength=430))
+        self.upd_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
         self.upd_btn_update = self.button(btns, "Update selected", self._upd_selected, kind="secondary",
@@ -1499,12 +1697,12 @@ class App(ctk.CTk):
                 self._upd_mark(it.key, "dry run: would be updated", "muted")
             self.upd_out(f"[DRY RUN] {n} apps would be updated: " + ", ".join(it.text for it in sel))
             return
+        if self.busy:
+            self.warn("Another task is still running, please wait.")
+            return
         names = "\n".join(f"  • {it.text}  ({it.data['pkg'].current} → {it.data['pkg'].available})"
                           for it in sel[:12]) + (f"\n  … and {n - 12} more apps" if n > 12 else "")
         if not self.ask(f"{n} apps will be updated:\n{names}\n\nPrograms being updated may close. Continue?"):
-            return
-        if self.busy:
-            self.warn("Another task is still running, please wait.")
             return
         result = {"ok": 0}
 
@@ -1540,6 +1738,12 @@ class App(ctk.CTk):
         self.run_bg(work, done=done)
 
     # =================================================================== THEME
+    GLASS_SUB = ("The whole window becomes tinted frosted glass and the cards float on it as translucent "
+                 "layers. Dark themes only; when off, a solid color is used. On first run it is turned off "
+                 "automatically if the window is slow with it.")
+    GLASS_SUB_LIGHT = "Not available in the Light theme. Pick a dark theme to use glass."
+    GLASS_SUB_UNSUPPORTED = "  (Not supported on this Windows version: requires Windows 11 22H2+.)"
+
     def _page_theme(self, f):
         self.page_header(f, "Appearance", "Click a theme; it's applied and saved right away.")
         # --- theme preview cards: each one is a mini window drawn in that theme's OWN colors
@@ -1558,7 +1762,7 @@ class App(ctk.CTk):
             grid.grid_columnconfigure(i, weight=1, uniform="theme")
         for i, (name, tp) in enumerate(THEMES.items()):
             p = self.pal
-            card = ctk.CTkFrame(grid, corner_radius=12, border_width=2, fg_color=p["card2"], border_color=p["border"])
+            card = ctk.CTkFrame(grid, corner_radius=12, border_width=2, fg_color=p["card2"], border_color=p["sep"])
             card.grid(row=i // cols, column=i % cols, sticky="ew", padx=6, pady=6)
             cv = ctk.CTkCanvas(card, height=96, highlightthickness=0, bd=0, bg=tp["bg"], cursor="hand2")
             cv.pack(fill="x", padx=10, pady=(10, 6))
@@ -1578,21 +1782,16 @@ class App(ctk.CTk):
                 w.bind("<Leave>", lambda e, n=name: self._theme_card_hover(n, False), add="+")
                 w.configure(cursor="hand2")
             self._theme_cards[name] = {"card": card, "mark": mark}
-        # when the theme changes (apply_theme redraws the lists) the cards are repainted too
-        self._paint_theme_cards()
-
-        # --- effects
-        self.theme_list = self.make_list(f)  # single item (glass effect) works through its own callback
-        self.theme_list.grid(row=2, column=0, sticky="nsew", pady=(10, 0))
-        support = "" if glass.supported() else "  (Not supported on this Windows version: requires Windows 11 22H2+.)"
+        # --- effects: content-sized card (header + one toggle row), not stretched to the page height
+        self.theme_list = self.make_list(f, fit_content=True)  # single item (glass) works via its own callback
+        self.theme_list.grid(row=2, column=0, sticky="new", pady=(10, 0))
+        self.theme_list.grid_propagate(False)
         self.theme_list.set_items([
             Item("hdr_fx", "header", "Effects"),
-            Item("glass", "toggle", "Glass effect (acrylic)",
-                 sub="The gaps between cards become frosted glass. Dark themes only; when off, a solid "
-                     "color is used." + support,
-                 checked=bool(self.settings.get("glass", True)), enabled=glass.supported(),
-                 callback=self._toggle_glass)])
-        f.grid_rowconfigure(2, weight=1)
+            Item("glass", "toggle", "Glass effect (acrylic)", sub=self.GLASS_SUB,
+                 checked=bool(self.settings.get("glass", True)), callback=self._toggle_glass)])
+        # the glass row's sub text and enabled state depend on the theme; repaint cards and row together
+        self._paint_theme_cards()
 
     @staticmethod
     def _draw_theme_mock(cv, t: dict) -> None:
@@ -1604,17 +1803,17 @@ class App(ctk.CTk):
             _rounded(cv, x0, y0, x1, y1, r, **kw)
 
         sx = int(w * 0.27)
-        rr(5, 5, sx, h - 5, 7, fill=t["side"], outline=t["border"])
+        rr(5, 5, sx, h - 5, 7, fill=t["side"], outline=t["sep"])
         cv.create_line(12, 15, sx - 16, 15, fill=t["accent_text"], width=3, capstyle="round")
         rr(10, 26, sx - 6, 38, 4, fill=t["accent"], outline="")
         for k in range(3):
             yy = 47 + k * 10
             cv.create_line(14, yy, sx - 18 - k * 6, yy, fill=t["subtext"], width=2, capstyle="round")
         cx = sx + 6
-        rr(cx, 5, w - 5, 27, 6, fill=t["card"], outline=t["border"])
+        rr(cx, 5, w - 5, 27, 6, fill=t["card"], outline=t["sep"])
         cv.create_line(cx + 8, 13, cx + 8 + (w - cx) * 0.35, 13, fill=t["text"], width=3, capstyle="round")
         cv.create_line(cx + 8, 20, cx + 8 + (w - cx) * 0.55, 20, fill=t["subtext"], width=2, capstyle="round")
-        rr(cx, 32, w - 5, h - 5, 6, fill=t["card"], outline=t["border"])
+        rr(cx, 32, w - 5, h - 5, 6, fill=t["card"], outline=t["sep"])
         for k in range(3):
             yy = 44 + k * 15
             if yy > h - 12:
@@ -1627,20 +1826,30 @@ class App(ctk.CTk):
         cv.create_oval(w - 19, 40, w - 13, 48, fill="#ffffff", outline="")
 
     def _paint_theme_cards(self) -> None:
-        if not getattr(self, "_theme_cards", None):
-            return
-        p = self.pal
-        for name, parts in self._theme_cards.items():
-            on = name == self.theme_name
-            parts["card"].configure(fg_color=p["card2"], border_color=p["accent"] if on else p["border"])
-            parts["mark"].configure(text="✓ Selected" if on else "", text_color=p["accent_text"])
-        self.theme_hint.configure(text=f"Active theme: {self.theme_name}")
+        if getattr(self, "_theme_cards", None):
+            p = self.pal
+            for name, parts in self._theme_cards.items():
+                on = name == self.theme_name
+                parts["card"].configure(fg_color=p["card2"], border_color=p["accent"] if on else p["sep"])
+                parts["mark"].configure(text="✓ Selected" if on else "", text_color=p["accent_text"])
+            self.theme_hint.configure(text=f"Active theme: {self.theme_name}")
+        lst = getattr(self, "theme_list", None)
+        if lst is not None and lst.get("glass") is not None:
+            # glass is only used by dark themes; the saved setting itself is left untouched here
+            theme_ok = bool(THEMES.get(self.theme_name, {}).get("glass"))
+            sys_ok = glass.supported()
+            if not theme_ok:
+                sub = self.GLASS_SUB_LIGHT
+            else:
+                sub = self.GLASS_SUB + ("" if sys_ok else self.GLASS_SUB_UNSUPPORTED)
+            lst.update_item("glass", sub=sub, enabled=theme_ok and sys_ok,
+                            checked=bool(self.settings.get("glass", True)))
 
     def _theme_card_hover(self, name: str, inside: bool) -> None:
         if name == self.theme_name:
             return
         p = self.pal
-        self._theme_cards[name]["card"].configure(border_color=p["box"] if inside else p["border"])
+        self._theme_cards[name]["card"].configure(border_color=p["box"] if inside else p["sep"])
 
     def _pick_theme(self, name: str) -> None:
         if name != self.theme_name:
@@ -1652,8 +1861,39 @@ class App(ctk.CTk):
 
     def _toggle_glass(self, it, value):
         self.settings["glass"] = bool(value)
+        self.settings["glass_user_set"] = True  # an explicit choice: the automatic check never overrides it
+        self._glass_failed = False  # let the user retry
         self.after(10, lambda: self.apply_theme(self.theme_name))
         return True
+
+    # first-run glass performance check (see glass_probe.py)
+    GLASS_PROBE_ENABLED = True   # tests set this to False
+    GLASS_AUTO_OFF_MSG = "Glass effect turned off automatically: the window was slow with it."
+
+    def _maybe_probe_glass(self) -> None:
+        """Runs once, only when glass is really on and the user has not chosen it themselves."""
+        if (not self.GLASS_PROBE_ENABLED or not self.glass_mode or not self.glass_on
+                or self.settings.get("glass_auto_checked") or self.settings.get("glass_user_set")):
+            return
+        probe = glass_probe.Probe(schedule=self.after, redraw=self._glass_probe_redraw,
+                                  on_done=self._finish_glass_probe)
+        probe.start()
+
+    def _glass_probe_redraw(self) -> None:
+        """One full repaint, timed by the probe."""
+        self._paint_bg(self.pal["bg"])
+        self._paint_theme_cards()
+        self.update_idletasks()
+
+    def _finish_glass_probe(self, laggy: bool) -> None:
+        if self.settings.get("glass_user_set"):  # the user toggled glass during the check: their choice wins
+            return
+        self.settings["glass_auto_checked"] = True
+        if laggy and self.glass_on:
+            self.settings["glass"] = False
+            self._glass_failed = False
+            self.apply_theme(self.theme_name)   # switches to the solid background and updates the Theme row
+            self._set_status(self.GLASS_AUTO_OFF_MSG)
 
     # ================================================================ SETTINGS
     AUTO_SUB = ("Applies safe improvements when the app starts. Not allowed if another optimization program is "
@@ -1784,6 +2024,9 @@ class App(ctk.CTk):
                 self.ui(self.warn, conflicts.blocking_message(res.conflicts))
             else:
                 self.set_out(f"[AUTO] {res.reason} Applied: {', '.join(res.applied) or 'none'}")
+        if self.busy:
+            self.warn("Another task is still running, please wait.")
+            return
         if self.settings["dry_run"] or self.ask("Safe improvements will now be applied automatically. Continue?"):
             self.run_bg(work)
 

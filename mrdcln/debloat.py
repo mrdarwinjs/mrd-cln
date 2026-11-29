@@ -65,6 +65,7 @@ class Feature:
     group_id: Optional[str] = None
     min_version: Optional[int] = None
     max_version: Optional[int] = None
+    registry_key: Optional[str] = None   # .reg file under Regfiles/, if the feature has one
 
     @property
     def risky(self) -> bool:
@@ -170,6 +171,7 @@ class Win11Debloat:
                 group_id=group_of.get(fid),
                 min_version=f.get("MinVersion"),
                 max_version=f.get("MaxVersion"),
+                registry_key=f.get("RegistryKey"),
             )
         self.defaults = [s["Name"] for s in _load_json(cfg / "DefaultSettings.json")["Settings"]
                          if s.get("Value") and s["Name"] in self.features]
@@ -189,6 +191,23 @@ class Win11Debloat:
     def features_in(self, category_id: str, build: Optional[int] = None) -> list[Feature]:
         build = system.windows_build() if build is None else build
         return [f for f in self.features.values() if f.category_id == category_id and f.supported_on(build)]
+
+    def applied_states(self, ids: Optional[Iterable[str]] = None, checker=None) -> dict[str, Optional[bool]]:
+        """Which features are already in effect, READ-ONLY (compares their .reg file with the registry).
+
+        True: applied, False: not applied, None: can't tell (no .reg file or nothing comparable)."""
+        if checker is None:
+            if not system.IS_WINDOWS:
+                return {}
+            from . import regcheck
+            checker = regcheck.is_applied
+        out: dict[str, Optional[bool]] = {}
+        for fid in (self.features if ids is None else ids):
+            f = self.features.get(fid)
+            if f is None:
+                continue
+            out[fid] = checker(self.dir / "Regfiles" / f.registry_key) if f.registry_key else None
+        return out
 
     def performance_preset(self) -> list[str]:
         return [f for f in PERFORMANCE_PRESET if f in self.features and not self.features[f].risky]

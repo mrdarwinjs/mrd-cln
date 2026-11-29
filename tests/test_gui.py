@@ -490,3 +490,55 @@ def test_apply_safe_skips_already_applied(app, monkeypatch):
     app._render_suggestions(snap, suggs, [])          # re-analysis: tracking is reset
     app.do_apply_safe()
     assert got[-1] == suggs
+
+
+def test_debloat_marks_already_applied_without_checking(app):
+    feat = next(it for it in app.db_list.items if it.kind == "check" and it.data.get("feature"))
+    fid = feat.data["feature"]
+    app._db_mark_applied({fid: True})
+    assert feat.right.startswith("✔ applied")
+    assert not feat.checked
+    app._db_mark_applied({fid: False})
+    assert "applied" not in feat.right
+
+
+def test_debloat_success_clears_selection(app):
+    app._db_select_defaults()
+    assert app._db_selection()[0]
+    app._db_finish(0, dry=False)
+    assert app._db_selection() == ([], [])
+    assert app.db_btn_apply.cget("state") == "disabled"
+    assert app.db_title.cget("text") == "changes applied"
+
+
+def test_debloat_dry_run_keeps_selection_and_says_nothing_changed(app):
+    app._db_select_defaults()
+    app._db_finish(0, dry=True)
+    assert app._db_selection()[0]
+    assert "nothing was changed" in app.db_sub.cget("text")
+
+
+def test_selection_change_while_busy_keeps_status_text(app):
+    app.busy = True
+    app.clean_title.configure(text="Cleaning…")
+    app._clean_sizes = {"user_temp": 1024}
+    app._clean_refresh()
+    assert app.clean_title.cget("text") == "Cleaning…"
+    app.db_title.configure(text="applying…")
+    app._db_refresh()
+    assert app.db_title.cget("text") == "applying…"
+    app.busy = False
+
+
+def test_update_busy_check_comes_before_confirmation(app, monkeypatch):
+    from mrdcln.widgets import Item
+    pkg = type("P", (), {"id": "x.y", "current": "1", "available": "2"})()
+    app.upd_list.set_items([Item("pkg:x", "check", "X", checked=True, data={"pkg": pkg})])
+    app.settings.data["dry_run"] = False
+    asked = []
+    monkeypatch.setattr(app, "ask", lambda msg: asked.append(msg) or True)
+    monkeypatch.setattr(app, "warn", lambda msg: None)
+    app.busy = True
+    app._upd_selected()
+    app.busy = False
+    assert asked == []

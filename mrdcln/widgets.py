@@ -13,6 +13,7 @@ from __future__ import annotations
 import tkinter as tk
 import tkinter.font as tkfont
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Callable, Optional
 
 import customtkinter as ctk
@@ -48,19 +49,22 @@ class CanvasList(ctk.CTkFrame):
     BOX = 20
 
     def __init__(self, master, palette: Callable[[], dict], fonts: dict,
-                 on_change: Optional[Callable[[Item], None]] = None, **kw):
+                 on_change: Optional[Callable[[Item], None]] = None, fit_content: bool = False, **kw):
         kw.setdefault("corner_radius", 14)
         kw.setdefault("border_width", 1)
         super().__init__(master, **kw)
         self.palette = palette
         self.fonts = fonts
         self.on_change = on_change
+        self.fit_content = fit_content   # True: the frame's height follows its content (no scrolling)
         self.items: list[Item] = []
         self.rows: list[tuple[int, int, Item, tuple]] = []   # y0, y1, item, action box
         self.anchors: dict[str, int] = {}
         self._hover: Optional[Item] = None
         self._pending = None
         self._width = 0
+        self._content_h = 0          # content height from the last render (canvas pixels)
+        self._scroll_visible = True  # mirrors whether self.scroll is gridded
 
         self.canvas = tk.Canvas(self, highlightthickness=0, bd=0, yscrollincrement=1)
         p = palette()
@@ -114,6 +118,24 @@ class CanvasList(ctk.CTkFrame):
             if self._pending:
                 self.after_cancel(self._pending)
             self._pending = self.after(40, self.render)
+        # height changes don't re-wrap the text, so no re-render is needed here
+        self._update_scrollbar()
+
+    def _update_scrollbar(self) -> None:
+        """Shows the scrollbar only when the content is taller than the canvas.
+
+        Only calls grid()/grid_remove() when the state actually changes, so the
+        canvas <Configure> caused by hiding/showing the bar can't cause a loop.
+        """
+        show = self._content_h > self.canvas.winfo_height()
+        if show == self._scroll_visible:
+            return
+        self._scroll_visible = show
+        if show:
+            self.scroll.grid()
+        else:
+            self.scroll.grid_remove()
+            self.canvas.yview_moveto(0)
 
     # metrics: the same rhythm on every row
     ROW_MIN = 46          # minimum row height
@@ -148,7 +170,7 @@ class CanvasList(ctk.CTkFrame):
             if it.kind == "header":
                 if idx:
                     y += 18
-                    c.create_line(x, y - 9, w - x, y - 9, fill=p["border"])
+                    c.create_line(x + 12, y - 9, w - x, y - 9, fill=p.get("sep", p["border"]), width=1)   # inset hairline
                 self.anchors[it.key] = y
                 # accent bar + title (+ optional counter on the right)
                 _rounded(c, x, y + 4, x + 4, y + 18, 2, fill=p["accent"], outline="")
@@ -166,7 +188,12 @@ class CanvasList(ctk.CTkFrame):
                 continue
             if it.kind == "text":
                 t = c.create_text(x, y + 8, text=it.text, anchor="nw", font=f["body"], fill=color, width=w - 2 * x)
-                y = c.bbox(t)[3] + 10
+                y = c.bbox(t)[3]
+                if it.sub:   # optional detail line (e.g. Difference rows: location, publisher · size)
+                    s = c.create_text(x, y + 2, text=it.sub, anchor="nw", font=f["small"], fill=p["subtext"],
+                                      width=w - 2 * x)
+                    y = c.bbox(s)[3]
+                y += 10
                 self.rows.append((y0, y, it, ()))
                 continue
 
@@ -234,8 +261,7 @@ class CanvasList(ctk.CTkFrame):
                 tw = f["small_b"].measure(label) + 30
                 h = self.CTRL_H // 2
                 btn_box = (rx - tw, mid - h, rx, mid + h)
-                shape = _rounded(c, *btn_box, 9, fill=p["hover"] if self._hover is it else p["card2"],
-                                 outline=p["border"])
+                shape = _rounded(c, *btn_box, 9, fill=p["hover"] if self._hover is it else p["card2"], outline="")
                 self._shapes[it.key] = (shape, p["card2"], p["hover"])
                 c.create_text((btn_box[0] + btn_box[2]) // 2, mid, text=label, font=f["small_b"], fill=p["text"])
             elif it.right:
@@ -246,6 +272,12 @@ class CanvasList(ctk.CTkFrame):
         c.tag_lower(self._hl)
         self._place_hover()
         c.configure(scrollregion=(0, 0, w, y + 8))
+        self._content_h = y + 8
+        if self.fit_content:
+            want = self._content_h + 18          # canvas pady (8+8) + border
+            if abs(int(self.cget("height")) - want) > 1:
+                self.configure(height=want)
+        self._update_scrollbar()
 
     def _place_hover(self) -> None:
         """Updates the hover highlight and button color (no redraw)."""
@@ -286,7 +318,8 @@ class CanvasList(ctk.CTkFrame):
     def _on_motion(self, event):
         it, box, cx, cy = self._row_at(event)
         clickable = it is not None and it.enabled and (
-            it.kind in ("check", "radio", "toggle", "choice") or (box and box[0] <= cx <= box[2]))
+            it.kind in ("check", "radio", "toggle", "choice")
+            or (box and box[0] <= cx <= box[2] and box[1] <= cy <= box[3]))
         self.canvas.configure(cursor="hand2" if clickable else "")
         self._set_hover(it if clickable else None)
 
@@ -326,7 +359,7 @@ class CanvasList(ctk.CTkFrame):
         if menu is None:
             menu = self._choice_menu = tk.Menu(self, tearoff=0, bd=0, relief="flat")
         menu.delete(0, "end")
-        menu.configure(bg=p["card2"], fg=p["text"], activebackground=p["accent"], activeforeground="#ffffff",
+        menu.configure(bg=p.get("menu", p["card2"]), fg=p["text"], activebackground=p["accent"], activeforeground="#ffffff",
                        font=f["body"])
         for label, value in it.data.get("options", []):
             mark = "✓  " if label == it.right else "     "
@@ -355,7 +388,16 @@ class CanvasList(ctk.CTkFrame):
         self.canvas.unbind_all("<MouseWheel>")
 
     def _on_wheel(self, event):
+        if not self._scroll_visible:
+            return      # content fits: nothing to scroll
         first, last = self.canvas.yview()
         if first <= 0 and last >= 1:
             return
         self.canvas.yview_scroll(int(-event.delta / 120 * 60), "units")
+        # the content moved under a still pointer (no <Motion> event): re-hit-test so the hover follows
+        try:
+            px, py = self.canvas.winfo_pointerxy()
+            pos = SimpleNamespace(x=px - self.canvas.winfo_rootx(), y=py - self.canvas.winfo_rooty())
+        except Exception:
+            return
+        self._on_motion(pos)

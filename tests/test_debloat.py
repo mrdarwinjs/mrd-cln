@@ -181,3 +181,17 @@ def test_is_applied_logic():
         raise FileNotFoundError
 
     assert regcheck.is_applied(reg, reader=missing) is False
+
+
+def test_applied_states_uses_feature_reg_files(bridge):
+    seen = []
+
+    def fake(path):
+        seen.append(path.name)
+        return path.name == "Disable_Telemetry.reg"
+
+    states = bridge.applied_states(["DisableTelemetry", "DisableBing", "NoSuchFeature"], checker=fake)
+    assert states["DisableTelemetry"] is True
+    assert states["DisableBing"] in (False, None)
+    assert "NoSuchFeature" not in states
+    assert all(n.endswith(".reg") for n in seen)
