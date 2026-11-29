@@ -270,6 +270,52 @@ def list_executables(folder: str, limit: int = 4) -> tuple[int, list[str]]:
     return count, sorted(names, key=str.casefold)
 
 
+_SKIP_PREFIX = ("setup", "install", "elevate", "repair", "vc_redist", "vcredist", "dxsetup")
+_SKIP_ANYWHERE = ("unins", "update", "crash", "helper", "report")
+
+
+def _is_app_exe(name: str) -> bool:
+    """False for uninstallers, updaters, installers and helpers: they don't represent the app."""
+    low = name.lower()
+    return not (low.startswith(_SKIP_PREFIX) or any(w in low for w in _SKIP_ANYWHERE))
+
+
+def folder_exe(folder: str) -> Optional[str]:
+    """The executable whose icon represents a folder: the one named like the folder, else the first
+    app-looking one (no uninstallers/updaters), looking in the folder and one level below. Read-only."""
+    want = re.sub(r"[^a-z0-9]", "", os.path.basename(folder.rstrip("\\/")).casefold())
+
+    def exes(path: str) -> list[str]:
+        try:
+            with os.scandir(path) as it:
+                return sorted((de.path for de in it if de.is_file(follow_symlinks=False)
+                               and de.name.lower().endswith(".exe")), key=str.casefold)
+        except OSError:
+            return []
+
+    def pick(paths: list[str]) -> Optional[str]:
+        good = [x for x in paths if _is_app_exe(os.path.basename(x))]
+        for x in good:
+            stem = re.sub(r"[^a-z0-9]", "", os.path.splitext(os.path.basename(x))[0].casefold())
+            if want and (stem == want or stem in want or want in stem):
+                return x
+        return good[0] if good else None
+
+    found = pick(exes(folder))
+    if found:
+        return found
+    try:
+        with os.scandir(folder) as it:
+            subs = sorted((de.path for de in it if de.is_dir(follow_symlinks=False)), key=str.casefold)[:12]
+    except OSError:
+        return None
+    for sub in subs:
+        found = pick(exes(sub))
+        if found:
+            return found
+    return None
+
+
 def scan_path(reader: Optional[Reader] = None, env: Optional[dict] = None) -> list[Entry]:
     """Non-stock PATH entries (system and user) and the executables they add."""
     if reader is None:

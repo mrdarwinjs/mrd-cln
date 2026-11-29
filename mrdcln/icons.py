@@ -77,6 +77,18 @@ def png_for(spec: str, size: int = SIZE) -> Optional[bytes]:
     return encode_png(size, size, rgba) if rgba else None
 
 
+_FOLDER_PNG: dict = {}
+
+
+def folder_png(size: int = SIZE) -> Optional[bytes]:
+    """The normal Windows folder icon (cached)."""
+    if size not in _FOLDER_PNG:
+        root = os.environ.get("SystemRoot", r"C:\Windows")
+        _FOLDER_PNG[size] = (png_for(os.path.join(root, "System32", "imageres.dll") + ",3", size)
+                             or png_for(os.path.join(root, "System32", "shell32.dll") + ",3", size))
+    return _FOLDER_PNG[size]
+
+
 def _extract_rgba(path: str, index: int, size: int) -> Optional[bytes]:
     import ctypes
     from ctypes import wintypes

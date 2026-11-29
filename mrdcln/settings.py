@@ -10,6 +10,7 @@ from . import paths
 
 DEFAULTS: dict[str, Any] = {
     "theme": "Dark",
+    "language": "en",                 # interface language code (see i18n.LANGS)
     "glass": True,                    # Windows 11 glass (acrylic) effect
     "glass_user_set": False,          # True once the user picked glass on/off in the Theme page
     "glass_auto_checked": False,      # True once the first-run performance check has run

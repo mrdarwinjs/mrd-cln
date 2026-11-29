@@ -44,3 +44,9 @@ def test_png_for_real_system_exe_and_missing_file():
     assert png and png.startswith(b"\x89PNG")
     assert icons.png_for(r"C:\definitely\missing.exe") is None
     assert icons.png_for("") is None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows icon API")
+def test_folder_png_is_the_normal_folder_icon():
+    png = icons.folder_png()
+    assert png and png.startswith(b"\x89PNG")

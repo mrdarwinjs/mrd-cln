@@ -21,6 +21,8 @@ from typing import Callable, Optional
 import customtkinter as ctk
 
 from . import APP_NAME, VERSION, cleaner, conflicts, debloat, difference, glass, glass_probe, icons, maintenance, optimizer, paths, system
+from . import i18n
+from .i18n import N_, t
 from .settings import Settings
 from .widgets import CanvasList, Item, _rounded
 
@@ -44,6 +46,15 @@ THEMES = {
                  "subtext": "#57606a", "border": "#d6dbe3", "sep": "#e5e5ea", "accent": "#0969da", "accent_hover": "#218bff",
                  "accent_text": "#0969da", "warn": "#9a6700", "good": "#1a7f37", "box": "#8c959f",
                  "hover": "#eef3fb", "mode": "light", "glass": False},
+    # GitHub's own Primer palettes (dark default / light default)
+    "GitHub Dark": {"bg": "#0d1117", "side": "#010409", "card": "#161b22", "card2": "#21262d", "text": "#e6edf3",
+                    "subtext": "#8b949e", "border": "#30363d", "sep": "#21262d", "accent": "#1f6feb",
+                    "accent_hover": "#388bfd", "accent_text": "#58a6ff", "warn": "#d29922", "good": "#3fb950",
+                    "box": "#484f58", "hover": "#1c2128", "mode": "dark", "glass": True},
+    "GitHub Light": {"bg": "#f6f8fa", "side": "#ffffff", "card": "#ffffff", "card2": "#f6f8fa", "text": "#1f2328",
+                     "subtext": "#59636e", "border": "#d1d9e0", "sep": "#d1d9e0", "accent": "#0969da",
+                     "accent_hover": "#0550ae", "accent_text": "#0969da", "warn": "#9a6700", "good": "#1a7f37",
+                     "box": "#818b98", "hover": "#eaeef2", "mode": "light", "glass": False},
     "Purple": {"bg": "#0e0a14", "side": "#160f1f", "card": "#1b1326", "card2": "#251a33", "text": "#efe7fa",
             "subtext": "#b3a3c7", "border": "#3a2a50", "sep": "#2a1e3d", "accent": "#a855f7", "accent_hover": "#c084fc",
             "accent_text": "#d8b4fe", "warn": "#f5c451", "good": "#4ade80", "box": "#5b4a73",
@@ -58,10 +69,18 @@ THEMES = {
                 "hover": "#14233b", "mode": "dark", "glass": True},
 }
 
+# Speed-up impact levels (keys are internal; the texts are translated when shown)
+IMPACT_COUNT = {"High": N_("{n} high"), "Medium": N_("{n} medium"), "Low": N_("{n} low")}
+IMPACT_HEAD = {"High": (N_("High impact"), N_("The improvements that will make the biggest difference.")),
+               "Medium": (N_("Medium impact"), ""), "Low": (N_("Low impact"), "")}
+# Short category names for the Difference summary line
+DIFF_SHORT = {difference.FOLDERS: N_("folders"), difference.PATH: N_("PATH entries"),
+              difference.SHELL: N_("context menu entries"), difference.PROGRAMS: N_("programs")}
+
 # (name, Segoe Fluent Icons glyph)
-TABS = [("Cleanup", ""), ("Speed up", ""), ("Debloat", ""), ("Repair", ""),
-        ("Updates", ""), ("Difference", ""), ("Theme", ""), ("Settings", "")]
-TAB_NAMES = [t for t, _ in TABS]
+TABS = [(N_("Cleanup"), ""), (N_("Speed up"), ""), (N_("Debloat"), ""), (N_("Repair"), ""),
+        (N_("Updates"), ""), (N_("Difference"), ""), (N_("Theme"), ""), (N_("Settings"), "")]
+TAB_NAMES = [name for name, _ in TABS]
 KEEP = "keep"
 REC_LABEL = {"safe": "safe", "optional": "optional", "unsafe": "RISKY"}
 
@@ -127,6 +146,7 @@ class App(ctk.CTk):
         super().__init__()
         _resolve_fonts()
         self.settings = Settings()
+        i18n.set_language(self.settings["language"])      # before any widget is built
         if dry_run:
             self.settings.data["dry_run"] = True
         self.theme_name = self.settings["theme"] if self.settings["theme"] in THEMES else "Dark"
@@ -247,7 +267,7 @@ class App(ctk.CTk):
         c = self.card(parent)
         hdr = ctk.CTkFrame(c, fg_color="transparent")
         hdr.pack(fill="x", padx=12, pady=(8, 0))
-        self.label(hdr, "Activity log", role="sub", size=11, weight="bold").pack(side="left")
+        self.label(hdr, t("Activity log"), role="sub", size=11, weight="bold").pack(side="left")
         box = self.styled(ctk.CTkTextbox, c, "log", height=height, corner_radius=6, font=(FONT_MONO, 12),
                           border_width=0, state="disabled", wrap="word")
         box.pack(fill="both", expand=True, padx=8, pady=(4, 8))
@@ -259,11 +279,11 @@ class App(ctk.CTk):
             nonlocal empty
             box.configure(state="normal")
             box.delete("1.0", "end")
-            box.insert("1.0", "Task output will appear here.", "placeholder")
+            box.insert("1.0", t("Task output will appear here."), "placeholder")
             box.configure(state="disabled")
             empty = True
 
-        self.button(hdr, "Clear", show_placeholder, kind="secondary", width=64, height=26).pack(side="right")
+        self.button(hdr, t("Clear"), show_placeholder, kind="secondary", width=64, height=26).pack(side="right")
         show_placeholder()
 
         def write(msg: str) -> None:
@@ -319,20 +339,20 @@ class App(ctk.CTk):
 
     def run_bg(self, work: Callable[[], None], done: Optional[Callable[[], None]] = None) -> None:
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
         self.busy = True
-        self._set_status("Working…")
+        self._set_status(t("Working…"))
 
         def runner():
             try:
                 work()
             except Exception as exc:
-                self.ui(self.error, f"Unexpected error: {exc}")
+                self.ui(self.error, t("Unexpected error: {exc}", exc=exc))
             finally:
                 def fin():
                     self.busy = False
-                    self._set_status("Ready")
+                    self._set_status(t("Ready"))
                     self._db_sync_apply_btn()
                     if done:
                         done()
@@ -375,10 +395,10 @@ class App(ctk.CTk):
         p = self.pal
         self.status_dot.configure(text_color=p["accent"] if self.busy else p["good"])
         if self.is_admin:
-            self.badge_admin.configure(text="✔ Administrator", text_color=p["good"])
+            self.badge_admin.configure(text=t("✔ Administrator"), text_color=p["good"])
             self.admin_link.pack_forget()
         else:
-            self.badge_admin.configure(text="Standard user ·", text_color=p["subtext"])
+            self.badge_admin.configure(text=t("Standard user ·"), text_color=p["subtext"])
             self.admin_link.pack(side="left", padx=(4, 0))
         if self.settings["dry_run"]:
             self.badge_dry.configure(fg_color=p["warn"], text_color=p["card"])
@@ -396,15 +416,15 @@ class App(ctk.CTk):
         self._pulse_job = self.after(450, self._pulse, not on)
 
     def _relaunch_ask(self) -> None:
-        if self.ask("Restart the app as administrator?\n\n"
-                    "Debloat, repair and the sign-in task require administrator rights."):
+        if self.ask(t("Restart the app as administrator?\n\nDebloat, repair and the sign-in "
+                      "task require administrator rights.")):
             self._relaunch()
 
     def need_admin(self, what: str) -> bool:
         if system.is_admin():
             return True
-        if self.ask(f"{what} requires administrator rights.\n\n"
-                                         "Restart the app as administrator?"):
+        if self.ask(t("{what} requires administrator rights.\n\nRestart the app as "
+                      "administrator?", what=what)):
             if system.relaunch_as_admin():
                 self.destroy()
         return False
@@ -430,7 +450,7 @@ class App(ctk.CTk):
             row.pack_propagate(False)
             ic = ctk.CTkLabel(row, text=glyph, font=(FONT_ICON, 16), width=28)
             ic.pack(side="left", padx=(12, 6))
-            tx = ctk.CTkLabel(row, text=name, font=(FONT_TEXT, 14), anchor="w")
+            tx = ctk.CTkLabel(row, text=t(name), font=(FONT_TEXT, 14), anchor="w")
             tx.pack(side="left", fill="x", expand=True)
             for w in (row, ic, tx):
                 w.bind("<Button-1>", lambda e, n=name: self.switch_tab(n))
@@ -447,15 +467,15 @@ class App(ctk.CTk):
         st.pack(fill="x", padx=12, pady=(10, 0))
         self.status_dot = ctk.CTkLabel(st, text="●", font=(FONT_TEXT, 13), width=16, anchor="w")
         self.status_dot.pack(side="left")
-        self.status = self.label(st, "Ready", size=12, weight="bold")
+        self.status = self.label(st, t("Ready"), size=12, weight="bold")
         self.status.pack(side="left", padx=(4, 0))
         ad = ctk.CTkFrame(foot, fg_color="transparent")
         ad.pack(fill="x", padx=12, pady=(2, 10))
         self.badge_admin = self.label(ad, "", role="sub", size=11)
         self.badge_admin.pack(side="left")
-        self.admin_link = self.label(ad, "Elevate ›", role="accent", size=11, weight="bold", cursor="hand2")
+        self.admin_link = self.label(ad, t("Elevate ›"), role="accent", size=11, weight="bold", cursor="hand2")
         self.admin_link.bind("<Button-1>", lambda e: self._relaunch_ask())
-        self.badge_dry = ctk.CTkLabel(foot, text="DRY RUN MODE", font=(FONT_TEXT, 10, "bold"), corner_radius=6,
+        self.badge_dry = ctk.CTkLabel(foot, text=t("DRY RUN MODE"), font=(FONT_TEXT, 10, "bold"), corner_radius=6,
                                       height=22)
 
         self.content = ctk.CTkFrame(self, fg_color="transparent")
@@ -472,7 +492,7 @@ class App(ctk.CTk):
             f.grid_columnconfigure(0, weight=1)
             self.frames[name] = f
             builders[name](f)
-        self._set_status("Ready")
+        self._set_status(t("Ready"))
 
     def switch_tab(self, name: str):
         self.active_tab = name
@@ -553,6 +573,7 @@ class App(ctk.CTk):
             "scroll": dict(button_color=p["box"], button_hover_color=p["subtext"]),
             "panel": dict(fg_color=p["card2"]),
             "headicon": dict(fg_color=p["card2"], text_color=p["accent_text"]),
+            "langicon": dict(fg_color=p["card2"], text_color=p["accent_text"]),
         }.get(role, {})
 
     def _want_glass(self) -> bool:
@@ -617,8 +638,8 @@ class App(ctk.CTk):
 
     # ================================================================= CLEANUP
     def _page_clean(self, f):
-        self.page_header(f, "System Cleanup", "Only safe temporary folders are cleaned. Windows, Program Files "
-                                                "and your personal files are never touched.")
+        self.page_header(f, t("System Cleanup"), t("Only safe temporary folders are cleaned. Windows, Program Files and "
+                                                "your personal files are never touched."))
         self._clean_sizes: dict[str, int] = {}      # target -> bytes from the last scan
         self._clean_scanned_at = ""
         # --- summary card: big size + status + progress + buttons
@@ -627,18 +648,18 @@ class App(ctk.CTk):
         top.grid_columnconfigure(1, weight=1)
         self.clean_total = self.stat(top, "Cleanup")
         self.clean_total.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
-        self.clean_title = self.label(top, "Not scanned yet", size=16, weight="bold")
+        self.clean_title = self.label(top, t("Not scanned yet"), size=16, weight="bold")
         self.clean_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.clean_sub = self._auto_wrap(self.label(top, "Click «Scan» to see how much space you can free up.",
+        self.clean_sub = self._auto_wrap(self.label(top, t("Click «Scan» to see how much space you can free up."),
                                                     role="sub", size=12, wraplength=420))
         self.clean_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
-        self.clean_btn_clean = self.button(btns, "Clean", self.do_clean, width=130)
+        self.clean_btn_clean = self.button(btns, t("Clean"), self.do_clean, width=130)
         self.clean_btn_clean.pack(side="right", padx=(8, 0))
-        self.clean_btn_scan = self.button(btns, "Scan", self.do_scan, kind="secondary", width=100)
+        self.clean_btn_scan = self.button(btns, t("Scan"), self.do_scan, kind="secondary", width=100)
         self.clean_btn_scan.pack(side="right", padx=(8, 0))
-        self.clean_btn_all = self.button(btns, "Select all", self._clean_toggle_all, kind="secondary", width=120)
+        self.clean_btn_all = self.button(btns, t("Select all"), self._clean_toggle_all, kind="secondary", width=120)
         self.clean_btn_all.pack(side="right")
         self.clean_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.clean_bar.set(0)
@@ -646,11 +667,11 @@ class App(ctk.CTk):
         # --- target list
         self.clean_list = self.make_list(f, on_change=lambda it: self._save_clean_targets())
         self.clean_list.grid(row=2, column=0, sticky="nsew", pady=10)
-        selected = {t.id for t in cleaner.default_targets(self.settings["clean_targets"])}
+        selected = {tg.id for tg in cleaner.default_targets(self.settings["clean_targets"])}
         self.clean_list.set_items([
-            Item(t.id, "check", t.name, sub=t.description + ("  ·  requires administrator" if t.needs_admin else ""),
-                 right="not scanned", checked=t.id in selected)
-            for t in cleaner.TARGETS])
+            Item(tg.id, "check", t(tg.name), sub=t(tg.description) + (t("  ·  requires administrator") if tg.needs_admin else ""),
+                 right=t("not scanned"), checked=tg.id in selected)
+            for tg in cleaner.TARGETS])
         log, self.clean_log, self.clean_out = self.make_log(f, height=100)
         log.grid(row=3, column=0, sticky="nsew")
         f.grid_rowconfigure(2, weight=4)
@@ -674,19 +695,19 @@ class App(ctk.CTk):
         """Updates the summary card and the 'select all' button when the selection/scan changes."""
         items = [i for i in self.clean_list.items if i.kind == "check"]
         sel = [i for i in items if i.checked]
-        self.clean_btn_all.configure(text="Select none" if items and len(sel) == len(items) else "Select all")
+        self.clean_btn_all.configure(text=t("Select none") if items and len(sel) == len(items) else t("Select all"))
         if self.busy:
             return  # a scan/cleanup owns the summary card until it finishes
         if not self._clean_sizes:
-            self.clean_sub.configure(text=f"{len(sel)}/{len(items)} areas selected  ·  Click «Scan» to see how much "
-                                          f"space you can free up.")
+            self.clean_sub.configure(text=t("{v}/{v2} areas selected  ·  Click «Scan» to see how much space you "
+                                            "can free up.", v=len(sel), v2=len(items)))
             return
         total = sum(self._clean_sizes.get(i.key, 0) for i in sel)
         self.clean_total.configure(text=cleaner.human_size(total), text_color=self.pal["accent_text"])
-        self.clean_title.configure(text="can be freed" if total else
-                                   "Nothing to clean" if sel else "No areas selected")
-        self.clean_sub.configure(text=f"{len(sel)}/{len(items)} areas selected  ·  last scan {self._clean_scanned_at}"
-                                      f"  ·  recent files are kept")
+        self.clean_title.configure(text=t("can be freed") if total else
+                                   t("Nothing to clean") if sel else t("No areas selected"))
+        self.clean_sub.configure(text=t("{v}/{v2} areas selected  ·  last scan {clean_scanned_at}  ·  recent "
+                                        "files are kept", v=len(sel), v2=len(items), clean_scanned_at=self._clean_scanned_at))
 
     def _clean_toggle_all(self) -> None:
         items = [i for i in self.clean_list.items if i.kind == "check"]
@@ -727,12 +748,12 @@ class App(ctk.CTk):
 
     def do_scan(self):
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
         holder = {}
 
         def work():
-            self.clean_out("» Scanning…")
+            self.clean_out(t("» Scanning…"))
             holder["res"] = cleaner.scan(list(cleaner.TARGETS))
 
         def done():
@@ -741,32 +762,32 @@ class App(ctk.CTk):
                 self._show_sizes(holder["res"])
                 sel = {i.key for i in self.clean_list.checked()}
                 total = sum(self._clean_sizes.get(k, 0) for k in sel)
-                self.clean_out(f"Can be freed in selected areas: ~{cleaner.human_size(total)}")
+                self.clean_out(t("Can be freed in selected areas: ~{v}", v=cleaner.human_size(total)))
             else:
-                self.clean_title.configure(text="Scan failed")
-                self.clean_sub.configure(text="Something went wrong; see the log below for details. Click «Scan» to "
-                                              "try again.")
+                self.clean_title.configure(text=t("Scan failed"))
+                self.clean_sub.configure(text=t("Something went wrong; see the log below for details. Click «Scan» to "
+                                                "try again."))
 
-        self.clean_title.configure(text="Scanning…")
+        self.clean_title.configure(text=t("Scanning…"))
         self._clean_progress(True)
         self.run_bg(work, done)
 
     def do_clean(self):
         targets = self._selected_targets()
         if not targets:
-            self.info("Select an area to clean.")
+            self.info(t("Select an area to clean."))
             return
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
         if any(t.id == "recycle_bin" for t in targets) and not self.settings["dry_run"]:
-            if not self.ask("The Recycle Bin will be emptied permanently. Are you sure?"):
+            if not self.ask(t("The Recycle Bin will be emptied permanently. Are you sure?")):
                 return
         before = dict(self._clean_sizes)
         holder = {}
 
         def work():
-            self.clean_out("» Cleanup started…")
+            self.clean_out(t("» Cleanup started…"))
             holder["report"] = cleaner.clean(targets, dry_run=self.settings["dry_run"],
                                              min_age_hours=self.settings["min_file_age_hours"], log=self.clean_out)
             holder["res"] = cleaner.scan(list(cleaner.TARGETS))
@@ -780,10 +801,10 @@ class App(ctk.CTk):
             if rep is not None:
                 self._clean_show_report(rep)
             else:
-                self.clean_title.configure(text="Cleanup failed")
-                self.clean_sub.configure(text="Something went wrong; see the log below for details.")
+                self.clean_title.configure(text=t("Cleanup failed"))
+                self.clean_sub.configure(text=t("Something went wrong; see the log below for details."))
 
-        self.clean_title.configure(text="Cleaning…")
+        self.clean_title.configure(text=t("Cleaning…"))
         self._clean_progress(True)
         self.run_bg(work, done)
 
@@ -791,33 +812,32 @@ class App(ctk.CTk):
         p = self.pal
         if rep.dry_run:
             self.clean_total.configure(text=cleaner.human_size(rep.bytes), text_color=p["warn"])
-            self.clean_title.configure(text="dry run: would be freed")
+            self.clean_title.configure(text=t("dry run: would be freed"))
         else:
             self.clean_total.configure(text=cleaner.human_size(rep.bytes), text_color=p["good"])
-            self.clean_title.configure(text="freed" if rep.bytes else "There was nothing to clean")
-        extra = f"  ·  {rep.skipped} skipped (in use/recent)" if rep.skipped else ""
-        self.clean_sub.configure(text=f"{rep.files} files{extra}")
+            self.clean_title.configure(text=t("freed") if rep.bytes else t("There was nothing to clean"))
+        extra = t("  ·  {n} skipped (in use/recent)", n=rep.skipped) if rep.skipped else ""
+        self.clean_sub.configure(text=t("{files} files{extra}", files=rep.files, extra=extra))
 
     # ================================================================ SPEED UP
     def _page_speed(self, f):
-        self.page_header(f, "PC Speed-up", "Analyzes your system read-only and gives you tailored suggestions.")
+        self.page_header(f, t("PC Speed-up"), t("Analyzes your system read-only and gives you tailored suggestions."))
         # --- summary card: system score + status + progress + buttons
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
         self.speed_score = self.stat(top, "Speed up")
         self.speed_score.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
-        self.speed_title = self.label(top, "Not analyzed yet", size=16, weight="bold")
+        self.speed_title = self.label(top, t("Not analyzed yet"), size=16, weight="bold")
         self.speed_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.speed_summary = self._auto_wrap(self.label(top, "«Analyze» inspects your system read-only; nothing is "
-                                                             "changed.", role="sub", size=12, wraplength=420))
+        self.speed_summary = self._auto_wrap(self.label(top, t("«Analyze» inspects your system read-only; nothing is changed."), role="sub", size=12, wraplength=420))
         self.speed_summary.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
-        self.speed_btn_safe = self.button(btns, "Apply safe suggestions", self.do_apply_safe, kind="secondary",
+        self.speed_btn_safe = self.button(btns, t("Apply safe suggestions"), self.do_apply_safe, kind="secondary",
                                           width=200)
         self.speed_btn_safe.pack(side="right", padx=(8, 0))
-        self.speed_btn_analyze = self.button(btns, "Analyze", self.do_analyze, width=120)
+        self.speed_btn_analyze = self.button(btns, t("Analyze"), self.do_analyze, width=120)
         self.speed_btn_analyze.pack(side="right")
         self.speed_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.speed_bar.set(0)
@@ -826,21 +846,21 @@ class App(ctk.CTk):
         tiles = ctk.CTkFrame(f, fg_color="transparent")
         tiles.grid(row=2, column=0, sticky="ew", pady=(10, 0))
         self.speed_tiles: dict[str, tuple] = {}
-        for col, (key, caption) in enumerate((("ram", "RAM usage"), ("disk", "Free disk"),
-                                              ("junk", "Junk files"), ("startup", "Startup apps"),
-                                              ("uptime", "Uptime"))):
+        for col, (key, caption) in enumerate((("ram", N_("RAM usage")), ("disk", N_("Free disk")),
+                                              ("junk", N_("Junk files")), ("startup", N_("Startup apps")),
+                                              ("uptime", N_("Uptime")))):
             tiles.grid_columnconfigure(col, weight=1, uniform="tile")
-            t = self.card(tiles)
-            t.grid(row=0, column=col, sticky="ew", padx=(0 if col == 0 else 5, 0 if col == 4 else 5))
-            val = self.label(t, "—", size=20, weight="bold", family=FONT_DISPLAY)
+            tile = self.card(tiles)
+            tile.grid(row=0, column=col, sticky="ew", padx=(0 if col == 0 else 5, 0 if col == 4 else 5))
+            val = self.label(tile, "—", size=20, weight="bold", family=FONT_DISPLAY)
             val.pack(anchor="w", padx=14, pady=(10, 0))
-            cap = self.label(t, caption, role="sub", size=11)
+            cap = self.label(tile, t(caption), role="sub", size=11)
             cap.pack(anchor="w", padx=14, pady=(0, 10))
             self.speed_tiles[key] = (val, cap)
 
         self.sugg_list = self.make_list(f)
         self.sugg_list.grid(row=3, column=0, sticky="nsew", pady=10)
-        self.sugg_list.set_items([Item("hint", "text", "Click «Analyze» to see suggestions.", tone="muted")])
+        self.sugg_list.set_items([Item("hint", "text", t("Click «Analyze» to see suggestions."), tone="muted")])
         self.suggestions: list[optimizer.Suggestion] = []
         self._applied_suggs: set[int] = set()       # id(Suggestion): successfully applied (not applied again)
         log, self.speed_log, self.speed_out = self.make_log(f, height=90)
@@ -876,25 +896,25 @@ class App(ctk.CTk):
         holder = {}
 
         def work():
-            self.speed_out("» Analyzing the system (read-only)…")
+            self.speed_out(t("» Analyzing the system (read-only)…"))
             snap = optimizer.collect_snapshot(self.settings)
             holder.update(snap=snap, sugg=optimizer.suggest(snap), conf=conflicts.detect())
-            self.speed_out("Analysis complete.")
+            self.speed_out(t("Analysis complete."))
 
         def done():
             self._speed_progress(False)
             if "snap" in holder:
                 self._render_suggestions(holder["snap"], holder["sugg"], holder["conf"])
             else:
-                self.speed_title.configure(text="Analysis failed")
-                self.speed_summary.configure(text="Something went wrong; see the log below for details. Click «Analyze» to "
-                                                  "try again.")
+                self.speed_title.configure(text=t("Analysis failed"))
+                self.speed_summary.configure(text=t("Something went wrong; see the log below for details. Click «Analyze» "
+                                                    "to try again."))
 
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
-        self.speed_title.configure(text="Analyzing…")
-        self.speed_summary.configure(text="Checking RAM, disk, startup apps and power plan.")
+        self.speed_title.configure(text=t("Analyzing…"))
+        self.speed_summary.configure(text=t("Checking RAM, disk, startup apps and power plan."))
         self._speed_progress(True)
         self.run_bg(work, done)
 
@@ -909,58 +929,58 @@ class App(ctk.CTk):
         score = self.speed_score_of(suggs)
         tone = p["good"] if score >= 80 else (p["warn"] if score < 50 else p["accent_text"])
         self.speed_score.configure(text=str(score), text_color=tone)
-        self.speed_title.configure(text="System is in good shape" if score >= 80 else
-                                   ("Improvements recommended" if score >= 50 else "Maintenance needed"))
+        self.speed_title.configure(text=t("System is in good shape") if score >= 80 else
+                                   (t("Improvements recommended") if score >= 50 else t("Maintenance needed")))
         counts = {lvl: sum(1 for s in suggs if s.impact == lvl) for lvl in ("High", "Medium", "Low")}
-        parts = [f"{n} {lvl.lower()}" for lvl, n in counts.items() if n]
+        parts = [t(IMPACT_COUNT[lvl], n=n) for lvl, n in counts.items() if n]
         safe_n = sum(1 for s in suggs if s.auto_safe)
+        impact = t("{parts} impact suggestions", parts=", ".join(parts)) if parts else t("no suggestions")
+        auto = t("  ·  {n} automatic", n=safe_n) if safe_n else ""
         self.speed_summary.configure(
-            text=f"out of 100  ·  {', '.join(parts) + ' impact suggestions' if parts else 'no suggestions'}"
-                 f"{f'  ·  {safe_n} automatic' if safe_n else ''}  ·  power: {plan}  ·  {datetime.now():%H:%M}")
+            text=t("out of 100  ·  {impact}{auto}  ·  power: {plan}  ·  {time}", impact=impact, auto=auto, plan=plan,
+                   time=f"{datetime.now():%H:%M}"))
 
         # stat tiles
         gb = 1024 ** 3
         self._speed_tile("ram", f"%{snap.ram_used_pct:.0f}",
-                         f"RAM usage · {snap.ram_total / gb:.0f} GB" if snap.ram_total else None,
+                         t("RAM usage · {size:.0f} GB", size=snap.ram_total / gb) if snap.ram_total else None,
                          bad=snap.ram_used_pct >= 85)
         self._speed_tile("disk", f"%{snap.disk_free_pct:.0f}" if snap.disk_total else "—",
-                         f"Free disk · {snap.disk_free / gb:.0f} GB" if snap.disk_total else None,
+                         t("Free disk · {size:.0f} GB", size=snap.disk_free / gb) if snap.disk_total else None,
                          bad=bool(snap.disk_total) and snap.disk_free_pct < 15)
         self._speed_tile("junk", cleaner.human_size(snap.junk_bytes), bad=snap.junk_bytes >= gb)
         self._speed_tile("startup", str(snap.startup_count), bad=snap.startup_count > 10)
-        self._speed_tile("uptime", f"{snap.uptime_hours:.0f} h" if snap.uptime_hours < 48
-                         else f"{snap.uptime_hours / 24:.0f} days", bad=snap.uptime_hours >= 72)
+        self._speed_tile("uptime", t("{h:.0f} h", h=snap.uptime_hours) if snap.uptime_hours < 48
+                         else t("{d:.0f} days", d=snap.uptime_hours / 24), bad=snap.uptime_hours >= 72)
 
         # suggestions: grouped by impact
         items: list[Item] = []
         if found:
-            items.append(Item("conf", "text", "⚠ Conflicting optimization program: " +
-                              ", ".join(sorted({x.program for x in found})) +
-                              ". You can still apply suggestions one by one; automatic speed-up is blocked.", tone="warn"))
+            items.append(Item("conf", "text", t("⚠ Conflicting optimization program: {programs}. You can still apply "
+                                                "suggestions one by one; automatic speed-up is blocked.",
+                                                programs=", ".join(sorted({x.program for x in found}))), tone="warn"))
         if not suggs:
-            items.append(Item("ok", "text", "✓ Your system is in good shape, nothing to suggest.", tone="good"))
-        heads = {"High": ("High impact", "The improvements that will make the biggest difference."),
-                 "Medium": ("Medium impact", ""), "Low": ("Low impact", "")}
+            items.append(Item("ok", "text", t("✓ Your system is in good shape, nothing to suggest."), tone="good"))
         for lvl in ("High", "Medium", "Low"):
             group = [(i, s) for i, s in enumerate(suggs) if s.impact == lvl]
             if not group:
                 continue
-            title, sub = heads[lvl]
+            title, sub = (t(x) if x else "" for x in IMPACT_HEAD[lvl])
             items.append(Item(f"hdr_{lvl}", "header", f"{title}  ·  {len(group)}", sub=sub))
             for i, s in group:
-                tag = "  ·  can be applied automatically" if s.auto_safe else ""
-                label = "Open" if (s.action or "").startswith("open") else "Apply"
+                tag = t("  ·  can be applied automatically") if s.auto_safe else ""
+                label = t("Open") if (s.action or "").startswith("open") else t("Apply")
                 items.append(Item(f"s{i}", "action", s.title, sub=s.detail + tag,
-                                  right="safe" if s.auto_safe else "",
+                                  right=t("safe") if s.auto_safe else "",
                                   tone="warn" if s.impact == "High" else "normal",
                                   action=label if s.action else "",
                                   callback=(lambda it, x=s: self.do_apply([x])) if s.action else None,
                                   data={"sugg": s}))
         # don't drop unknown impact levels either
         for i, s in enumerate(suggs):
-            if s.impact not in heads:
-                items.append(Item(f"s{i}", "action", s.title, sub=s.detail, right=f"{s.impact} impact",
-                                  action="Apply" if s.action else "", data={"sugg": s},
+            if s.impact not in IMPACT_HEAD:
+                items.append(Item(f"s{i}", "action", s.title, sub=s.detail, right=t("{impact} impact", impact=s.impact),
+                                  action=t("Apply") if s.action else "", data={"sugg": s},
                                   callback=(lambda it, x=s: self.do_apply([x])) if s.action else None))
         self.sugg_list.set_items(items)
 
@@ -969,22 +989,22 @@ class App(ctk.CTk):
         if not changing or self.settings["dry_run"]:
             return True
         needs_admin = any(s.action in ("debloat", "power_balanced", "power_high") for s in changing)
-        if needs_admin and not self.need_admin("This improvement"):
+        if needs_admin and not self.need_admin(t("This improvement")):
             return False
         lines = "\n".join(f"  • {s.title}" for s in changing)
-        rp = "\n\nA system restore point will be created first." if (
+        rp = t("\n\nA system restore point will be created first.") if (
             self.settings["create_restore_point"] and any(s.action == "debloat" for s in changing)) else ""
         found = conflicts.detect()
-        warn = ("\n\n⚠ WARNING: " + ", ".join(sorted({c.program for c in found})) +
-                " is installed/running and may change the same settings.") if found else ""
-        return self.ask(f"The following will be applied:\n{lines}{rp}{warn}\n\nContinue?")
+        warn = t("\n\n⚠ WARNING: {programs} is installed/running and may change the same settings.",
+                 programs=", ".join(sorted({c.program for c in found}))) if found else ""
+        return self.ask(t("The following will be applied:\n{lines}{rp}{warn}\n\nContinue?", lines=lines, rp=rp, warn=warn))
 
     def do_apply(self, suggs):
         if not self._confirm_apply(suggs):
             return
 
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
         results: dict[int, bool] = {}
 
@@ -993,7 +1013,7 @@ class App(ctk.CTk):
                 self.speed_out(f"» {s.title}")
                 results[id(s)] = bool(optimizer.apply_suggestion(s, settings=self.settings, log=self.speed_out,
                                                                  bridge=self.bridge))
-            self.speed_out("[DONE]")
+            self.speed_out(t("[DONE]"))
 
         def done():
             self._speed_progress(False)
@@ -1010,32 +1030,33 @@ class App(ctk.CTk):
             if s is None or id(s) not in results or (s.action or "").startswith("open"):
                 continue
             if results[id(s)]:
-                it.right, it.tone = ("dry run" if dry else "✔ applied"), ("muted" if dry else "good")
+                it.right, it.tone = (t("dry run") if dry else t("✔ applied")), ("muted" if dry else "good")
                 if not dry:
                     it.action, it.callback = "", None
                     self._applied_suggs.add(id(s))
             else:
-                it.right, it.tone = "✖ failed", "warn"
+                it.right, it.tone = t("✖ failed"), "warn"
         self.sugg_list.render_keep_scroll()
 
     def do_apply_safe(self):
         safe = [s for s in self.suggestions if s.auto_safe and id(s) not in self._applied_suggs]
         if not safe and any(s.auto_safe for s in self.suggestions):
-            self.info("All automatically applicable suggestions have already been applied.")
+            self.info(t("All automatically applicable suggestions have already been applied."))
             return
         if not safe:
-            self.info("Run «Analyze» first; there are no automatically applicable suggestions.")
+            self.info(t("Run «Analyze» first; there are no automatically applicable "
+                        "suggestions."))
             return
         self.do_apply(safe)
 
     # ================================================================= DEBLOAT
     def _page_debloat(self, f):
-        self.page_header(f, "Win11Debloat", "Remove unneeded apps, turn off telemetry and declutter "
-                                            "Windows. A restore point is created first.")
+        self.page_header(f, t("Win11Debloat"), t("Remove unneeded apps, turn off telemetry and declutter Windows. A "
+                                              "restore point is created first."))
         if not self.bridge:
             c = self.card(f)
             c.grid(row=1, column=0, sticky="ew")
-            self.label(c, f"Couldn't load Win11Debloat: {self.bridge_error}", role="warn").pack(padx=18, pady=18)
+            self.label(c, t("Couldn't load Win11Debloat: {bridge_error}", bridge_error=self.bridge_error), role="warn").pack(padx=18, pady=18)
             return
         f.grid_columnconfigure(0, weight=0)
         f.grid_columnconfigure(1, weight=1)
@@ -1049,9 +1070,9 @@ class App(ctk.CTk):
         top.grid_columnconfigure(1, weight=1)
         self.db_count = self.label(top, "0", role="accent", size=34, weight="bold", family=FONT_DISPLAY)
         self.db_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
-        self.db_title = self.label(top, "Nothing selected yet", size=16, weight="bold")
+        self.db_title = self.label(top, t("Nothing selected yet"), size=16, weight="bold")
         self.db_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.db_sub = self._auto_wrap(self.label(top, "Pick a preset or check items one by one in the list.",
+        self.db_sub = self._auto_wrap(self.label(top, t("Pick a preset or check items one by one in the list."),
                                                  role="sub", size=12, wraplength=380))
         self.db_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
@@ -1061,7 +1082,7 @@ class App(ctk.CTk):
         for text, cmd in (("Recommended", self._db_select_defaults), ("Performance", self._db_select_perf),
                           ("Clear", self._db_clear)):
             self.button(seg, text, cmd, kind="secondary", width=96, height=32).pack(side="left", padx=3, pady=3)
-        self.db_btn_apply = self.button(btns, "Apply", self._db_apply, width=130, height=40)
+        self.db_btn_apply = self.button(btns, t("Apply"), self._db_apply, width=130, height=40)
         self.db_btn_apply.pack(side="left")
         self.db_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.db_bar.set(0)
@@ -1074,11 +1095,11 @@ class App(ctk.CTk):
         nav.grid_columnconfigure(0, weight=1)
         self.db_nav = self.make_list(nav, on_change=self._db_nav_changed)
         self.db_nav.grid(row=0, column=0, sticky="nsew")
-        self.db_nav.set_items([Item("nav_hdr", "header", "Categories")] +
+        self.db_nav.set_items([Item("nav_hdr", "header", t("Categories"))] +
                               [Item(f"nav:{cid}", "radio", lbl, group="nav", checked=i == 0)
                                for i, (cid, lbl) in enumerate(cats)] +
-                              [Item("nav:__apps__", "radio", "Apps", group="nav")])
-        self.button(nav, "Original Win11Debloat ›", self._db_original_gui, kind="secondary", height=34).grid(
+                              [Item("nav:__apps__", "radio", t("Apps"), group="nav")])
+        self.button(nav, t("Original Win11Debloat ›"), self._db_original_gui, kind="secondary", height=34).grid(
             row=1, column=0, sticky="ew", pady=(8, 0))
 
         self.db_stack = ctk.CTkFrame(f, fg_color="transparent")
@@ -1097,7 +1118,7 @@ class App(ctk.CTk):
                 if not opts:
                     continue
                 items.append(Item(f"grp:{g.id}", "text", g.label, tone="muted"))
-                items.append(Item(f"{g.id}:{KEEP}", "radio", "Don't change", group=g.id, checked=True,
+                items.append(Item(f"{g.id}:{KEEP}", "radio", t("Don't change"), group=g.id, checked=True,
                                   data={"feature": None, "cat": cid}))
                 for fid, l in opts:
                     items.append(Item(f"{g.id}:{fid}", "radio", l, group=g.id, data={"feature": fid, "cat": cid}))
@@ -1118,11 +1139,11 @@ class App(ctk.CTk):
         self.db_apps_panel.grid_rowconfigure(1, weight=1)
         sb = ctk.CTkFrame(self.db_apps_panel, fg_color="transparent")
         sb.grid(row=0, column=0, sticky="ew", pady=(0, 8))
-        self.db_search = self.styled(ctk.CTkEntry, sb, "entry", placeholder_text="Search apps…", height=36,
+        self.db_search = self.styled(ctk.CTkEntry, sb, "entry", placeholder_text=t("Search apps…"), height=36,
                                      corner_radius=10, font=(FONT_TEXT, 13))
         self.db_search.pack(side="left", fill="x", expand=True)
         self.db_search.bind("<KeyRelease>", lambda e: self._db_filter_apps())
-        self.button(sb, "Recommended apps", self._db_select_default_apps, kind="secondary", width=180).pack(
+        self.button(sb, t("Recommended apps"), self._db_select_default_apps, kind="secondary", width=180).pack(
             side="left", padx=(8, 0))
         self.db_app_state: dict[str, bool] = {"pkg:RemoveGamingApps": False, "pkg:RemoveHPApps": False}
         self.db_apps_list = self.make_list(self.db_apps_panel, on_change=self._db_app_changed)
@@ -1158,7 +1179,7 @@ class App(ctk.CTk):
                 continue
             base = it.data.setdefault("right_base", it.right)
             fid = it.data.get("feature")
-            it.right = "  ·  ".join(x for x in ("✔ applied" if fid in self.db_applied else "", base) if x)
+            it.right = "  ·  ".join(x for x in (t("✔ applied") if fid in self.db_applied else "", base) if x)
         self.db_list.render_keep_scroll()
 
     # summary card and category counters
@@ -1173,16 +1194,16 @@ class App(ctk.CTk):
         if self.busy:
             pass  # Win11Debloat is running: keep the "applying…" title and sub-line
         elif n:
-            self.db_title.configure(text="changes selected")
-            parts = [f"{len(feats)} settings"] + ([f"{len(apps)} apps to remove"] if apps else [])
+            self.db_title.configure(text=t("changes selected"))
+            parts = [t("{n} settings", n=len(feats))] + ([t("{n} apps to remove", n=len(apps))] if apps else [])
             if reboot:
-                parts.append("restart required")
+                parts.append(t("restart required"))
             if risky:
-                parts.append(f"⚠ {risky} risky settings")
+                parts.append(t("⚠ {n} risky settings", n=risky))
             self.db_sub.configure(text="  ·  ".join(parts), text_color=p["warn"] if risky else p["subtext"])
         else:
-            self.db_title.configure(text="Nothing selected yet")
-            self.db_sub.configure(text="Pick a preset or check items one by one in the list.", text_color=p["subtext"])
+            self.db_title.configure(text=t("Nothing selected yet"))
+            self.db_sub.configure(text=t("Pick a preset or check items one by one in the list."), text_color=p["subtext"])
         self.db_btn_apply.configure(state="normal" if n and not self.busy else "disabled")
         per: dict[str, int] = {}
         for it in self.db_list.items:
@@ -1227,13 +1248,14 @@ class App(ctk.CTk):
 
     def _db_app_items(self) -> list[Item]:
         q = self.db_search.get().strip().lower()
-        items = [Item("hdr_pkg", "header", "App bundles"),
-                 Item("pkg:RemoveGamingApps", "check", "Xbox apps and Game Bar",
+        items = [Item("hdr_pkg", "header", t("App bundles")),
+                 Item("pkg:RemoveGamingApps", "check", t("Xbox apps and Game Bar"),
                       checked=self.db_app_state["pkg:RemoveGamingApps"]),
-                 Item("pkg:RemoveHPApps", "check", "HP manufacturer apps",
+                 Item("pkg:RemoveHPApps", "check", t("HP manufacturer apps"),
                       checked=self.db_app_state["pkg:RemoveHPApps"]),
-                 Item("hdr_apps", "header", "Individual apps",
-                      sub="Items marked RISKY are system components; think twice before removing them.")]
+                 Item("hdr_apps", "header", t("Individual apps"),
+                      sub=t("Items marked RISKY are system components; think twice before removing "
+                            "them."))]
         order = {"safe": 0, "optional": 1, "unsafe": 2}
         for a in sorted(self.bridge.apps.values(), key=lambda x: (order.get(x.recommendation, 3), x.name.lower())):
             if q and q not in a.name.lower() and q not in a.id.lower() and q not in a.description.lower():
@@ -1296,11 +1318,11 @@ class App(ctk.CTk):
 
     def _db_apply(self):
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
         feats, apps = self._db_selection()
         if not feats and not apps:
-            self.info("No changes selected.")
+            self.info(t("No changes selected."))
             return
         try:
             self.bridge.validate(feats, apps)
@@ -1308,7 +1330,7 @@ class App(ctk.CTk):
             self.error(str(exc))
             return
         dry = self.settings["dry_run"]
-        if not dry and not self.need_admin("Win11Debloat"):
+        if not dry and not self.need_admin(t("Win11Debloat")):
             return
         b = self.bridge
         risky = [b.features[x].label for x in feats if x in b.features and b.features[x].risky]
@@ -1316,29 +1338,29 @@ class App(ctk.CTk):
         names = [b.features[x].label if x in b.features else x for x in feats]
         summary = "\n".join(f"  • {n}" for n in names[:18]) + (f"\n  … +{len(names) - 18}" if len(names) > 18 else "")
         if apps:
-            summary += f"\n  • {len(apps)} apps will be removed"
+            summary += t("\n  • {n} apps will be removed", n=len(apps))
         warn = ""
         if risky:
-            warn += "\n\n⚠ Settings that affect security: " + ", ".join(risky)
+            warn += t("\n\n⚠ Settings that affect security: {items}", items=", ".join(risky))
         if unsafe_apps:
-            warn += "\n\n⚠ RISKY apps will be removed: " + ", ".join(unsafe_apps)
+            warn += t("\n\n⚠ RISKY apps will be removed: {items}", items=", ".join(unsafe_apps))
         found = conflicts.detect()
         if found:
-            warn += "\n\n⚠ Conflicting program: " + ", ".join(sorted({c.program for c in found}))
-        rp = "\n\nA restore point will be created first." if self.settings["create_restore_point"] else \
-            "\n\n⚠ Restore point is OFF (Settings)."
-        if not self.ask(f"Win11Debloat will apply the following:\n{summary}{warn}{rp}\n\nContinue?"):
+            warn += t("\n\n⚠ Conflicting program: {items}", items=", ".join(sorted({c.program for c in found})))
+        rp = t("\n\nA restore point will be created first.") if self.settings["create_restore_point"] else \
+            t("\n\n⚠ Restore point is OFF (Settings).")
+        if not self.ask(t("Win11Debloat will apply the following:\n{summary}{warn}{rp}\n\nContinue?", summary=summary, warn=warn, rp=rp)):
             return
         holder: dict = {}
 
         def work():
             holder["rc"] = rc = debloat.run(b, feats, apps, restore_point=self.settings["create_restore_point"],
                                             dry_run=dry, log=self.db_out)
-            self.db_out(f"[DONE] Exit code: {rc}")
+            self.db_out(t("[DONE] Exit code: {rc}", rc=rc))
 
         self.db_btn_apply.configure(state="disabled")
-        self.db_title.configure(text="applying…")
-        self.db_sub.configure(text="Win11Debloat is running; see the log below for details.", text_color=self.pal["subtext"])
+        self.db_title.configure(text=t("applying…"))
+        self.db_sub.configure(text=t("Win11Debloat is running; see the log below for details."), text_color=self.pal["subtext"])
         self._db_progress(True)
         self.run_bg(work, done=lambda: self._db_finish(holder.get("rc", -1), dry))
 
@@ -1360,44 +1382,44 @@ class App(ctk.CTk):
         else:
             self._db_refresh()
         if rc == 0:
-            self.db_title.configure(text="dry run complete" if dry else "changes applied")
-            self.db_sub.configure(text="✔ Dry run finished; nothing was changed. See the log below." if dry else
-                                  "✔ Win11Debloat finished successfully. Some settings need a restart.",
+            self.db_title.configure(text=t("dry run complete") if dry else t("changes applied"))
+            self.db_sub.configure(text=t("✔ Dry run finished; nothing was changed. See the log below.") if dry else
+                                  t("✔ Win11Debloat finished successfully. Some settings need a restart."),
                                   text_color=p["good"])
         else:
-            self.db_title.configure(text="couldn't finish applying")
-            self.db_sub.configure(text=f"✖ Exit code {maintenance.rc_text(rc)}. See the log below for details.",
+            self.db_title.configure(text=t("couldn't finish applying"))
+            self.db_sub.configure(text=t("✖ Exit code {v}. See the log below for details.", v=maintenance.rc_text(rc)),
                                   text_color=p["warn"])
 
     def _db_original_gui(self):
-        if not self.need_admin("The Win11Debloat interface"):
+        if not self.need_admin(t("The Win11Debloat interface")):
             return
         try:
             import subprocess
             script = self.bridge.runtime_copy()
             system._popen(self.bridge.gui_command(script), stdin=subprocess.DEVNULL)
-            self.db_out("[INFO] Opening the original Win11Debloat interface…")
+            self.db_out(t("[INFO] Opening the original Win11Debloat interface…"))
         except Exception as exc:
-            self.error(f"Couldn't open it: {exc}")
+            self.error(t("Couldn't open it: {exc}", exc=exc))
 
     # ================================================================== REPAIR
     def _page_repair(self, f):
-        self.page_header(f, "System Repair", "Windows' built-in repair tools. They replace corrupted system "
-                                              "files with the originals and never delete anything.")
+        self.page_header(f, t("System Repair"), t("Windows' built-in repair tools. They replace corrupted system files "
+                                               "with the originals and never delete anything."))
         # --- status card: running tool + indeterminate progress + last result
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
         self.rep_icon = self.label(top, "✚", role="accent", size=30, weight="bold", family=FONT_DISPLAY, width=48)
         self.rep_icon.grid(row=0, column=0, rowspan=2, padx=(20, 12), pady=12, sticky="w")
-        self.rep_title = self.label(top, "Ready to repair", size=16, weight="bold")
+        self.rep_title = self.label(top, t("Ready to repair"), size=16, weight="bold")
         self.rep_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.rep_sub = self._auto_wrap(self.label(top, "Recommended order: DISM repair first, then an SFC scan. "
-                                                       "These tools never delete files.", role="sub", size=12,
+        self.rep_sub = self._auto_wrap(self.label(top, t("Recommended order: DISM repair first, then an SFC scan. These tools "
+                                                         "never delete files."), role="sub", size=12,
                                                   wraplength=600))
         self.rep_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         if not self.is_admin:
-            self.button(top, "Open as administrator", self._relaunch_ask, kind="secondary", width=160).grid(
+            self.button(top, t("Open as administrator"), self._relaunch_ask, kind="secondary", width=160).grid(
                 row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
         self.rep_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.rep_bar.set(0)
@@ -1405,29 +1427,29 @@ class App(ctk.CTk):
         lst = self.make_list(f)
         lst.grid(row=2, column=0, sticky="nsew", pady=10)
         self.rep_list = lst
-        adm = "" if self.is_admin else "  ·  requires administrator"
+        adm = "" if self.is_admin else t("  ·  requires administrator")
         tools = [
-            ("dism_fix", "DISM repair", "Repairs the Windows image using Windows Update. Recommended before SFC.",
-             "15–30 min", lambda it: self._repair(maintenance.DISM_RESTORE_CMD, "DISM repair", it.key)),
-            ("sfc", "SFC scan", "Checks protected system files and replaces corrupted ones with the originals.",
-             "10–20 min", lambda it: self._repair(maintenance.SFC_CMD, "SFC scan", it.key)),
-            ("dism_scan", "DISM health scan", "Only checks whether the Windows image is corrupted.",
-             "5–10 min", lambda it: self._repair(maintenance.DISM_CHECK_CMD, "DISM health scan", it.key)),
+            ("dism_fix", N_("DISM repair"), N_("Repairs the Windows image using Windows Update. Recommended before SFC."),
+             N_("15–30 min"), lambda it: self._repair(maintenance.DISM_RESTORE_CMD, t("DISM repair"), it.key)),
+            ("sfc", N_("SFC scan"), N_("Checks protected system files and replaces corrupted ones with the originals."),
+             N_("10–20 min"), lambda it: self._repair(maintenance.SFC_CMD, t("SFC scan"), it.key)),
+            ("dism_scan", N_("DISM health scan"), N_("Only checks whether the Windows image is corrupted."),
+             N_("5–10 min"), lambda it: self._repair(maintenance.DISM_CHECK_CMD, t("DISM health scan"), it.key)),
         ]
         restore = [
-            ("rp", "Create restore point", "Saves the current system state so you can go back if something goes wrong.",
-             "~1 min", lambda it: self._restore_point()),
+            ("rp", N_("Create restore point"),
+             N_("Saves the current system state so you can go back if something goes wrong."),
+             N_("~1 min"), lambda it: self._restore_point()),
         ]
-        items = [Item("hdr_fix", "header", "Scan and repair", sub="Windows' built-in tools; the result appears in the log "
-                                                                     "below and on the right of the row.")]
-        items += [Item(k, "action", t, sub=d + adm, right=f"⏱ {dur}", action="Run", callback=cb)
-                  for k, t, d, dur, cb in tools]
-        items += [Item("hdr_restore", "header", "Restore")]
-        items += [Item(k, "action", t, sub=d + adm, right=f"⏱ {dur}", action="Create", callback=cb)
-                  for k, t, d, dur, cb in restore]
-        items += [Item("rstrui", "action", "System Restore", sub="Go back to an earlier restore point "
-                                                                       "(opens the Windows wizard).",
-                       action="Open", callback=lambda it: system.open_target("rstrui.exe"))]
+        items = [Item("hdr_fix", "header", t("Scan and repair"), sub=t("Windows' built-in tools; the result appears in the log below and on "
+                                                                    "the right of the row."))]
+        items += [Item(k, "action", t(title), sub=t(d) + adm, right=f"⏱ {t(dur)}", action=t("Run"), callback=cb)
+                  for k, title, d, dur, cb in tools]
+        items += [Item("hdr_restore", "header", t("Restore"))]
+        items += [Item(k, "action", t(title), sub=t(d) + adm, right=f"⏱ {t(dur)}", action=t("Create"), callback=cb)
+                  for k, title, d, dur, cb in restore]
+        items += [Item("rstrui", "action", t("System Restore"), sub=t("Go back to an earlier restore point (opens the Windows wizard)."),
+                       action=t("Open"), callback=lambda it: system.open_target("rstrui.exe"))]
         lst.set_items(items)
         log, self.repair_log, self.repair_out = self.make_log(f, height=80)
         log.grid(row=3, column=0, sticky="nsew")
@@ -1450,27 +1472,27 @@ class App(ctk.CTk):
     def _rep_result(self, key: str, title: str, ok: bool, detail: str):
         """Finish: status card + result label on the right of the row."""
         if ok:
-            self._rep_status("✔", f"{title} complete", detail, tone="good")
+            self._rep_status("✔", t("{title} complete", title=title), detail, tone="good")
         else:
-            self._rep_status("✖", f"{title} failed", detail, tone="warn")
+            self._rep_status("✖", t("{title} failed", title=title), detail, tone="warn")
         it = self.rep_list.get(key)
         if it:
-            it.right, it.tone = ("✔ done" if ok else "✖ error"), ("good" if ok else "warn")
+            it.right, it.tone = (t("✔ done") if ok else t("✖ error")), ("good" if ok else "warn")
             self.rep_list.render_keep_scroll()
 
     def _rep_start(self, key: str, title: str) -> bool:
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return False
-        self._rep_status("⟳", f"Running: {title}", "This can take a while; don't close the window.", running=True)
+        self._rep_status("⟳", t("Running: {title}", title=title), t("This can take a while; don't close the window."), running=True)
         it = self.rep_list.get(key)
         if it:
-            it.right, it.tone = "⟳ running…", "normal"
+            it.right, it.tone = t("⟳ running…"), "normal"
             self.rep_list.render_keep_scroll()
         return True
 
     def _repair(self, cmd, title: str = "Repair", key: str = ""):
-        if not self.need_admin("Repair"):
+        if not self.need_admin(t("Repair")):
             return
         if not self._rep_start(key, title):
             return
@@ -1478,18 +1500,19 @@ class App(ctk.CTk):
 
         def work():
             holder["rc"] = rc = maintenance.run_repair(cmd, self.repair_out)
-            self.repair_out(f"[DONE] Exit code: {rc}")
+            self.repair_out(t("[DONE] Exit code: {rc}", rc=rc))
 
         def done():
             rc = holder.get("rc", -1)
-            self._rep_result(key, title, rc == 0, "✔ No problems found, or they were repaired; see the log for details." if rc == 0
-                             else f"✖ Exit code {maintenance.rc_text(rc)}. See the log below for details.")
+            self._rep_result(key, title, rc == 0, t("✔ No problems found, or they were repaired; see the log for details.")
+                             if rc == 0 else t("✖ Exit code {code}. See the log below for details.",
+                                               code=maintenance.rc_text(rc)))
         self.run_bg(work, done=done)
 
     def _restore_point(self):
-        if not self.need_admin("Creating a restore point"):
+        if not self.need_admin(t("Creating a restore point")):
             return
-        if not self._rep_start("rp", "Restore point"):
+        if not self._rep_start("rp", t("Restore point")):
             return
         holder: dict = {}
 
@@ -1497,47 +1520,50 @@ class App(ctk.CTk):
             holder["ok"] = debloat.create_restore_point("mrd-cln manual", self.repair_out)
 
         self.run_bg(work, done=lambda: self._rep_result(
-            "rp", "Restore point", bool(holder.get("ok")),
-            "System state saved." if holder.get("ok") else "Couldn't create it; is System Protection turned on?"))
+            "rp", t("Restore point"), bool(holder.get("ok")),
+            t("System state saved.") if holder.get("ok") else t("Couldn't create it; is System Protection turned on?")))
 
     # ================================================================= DIFFERENCE
     def _page_difference(self, f):
-        self.page_header(f, "Difference", "What has been added to this PC compared with a clean Windows 11 "
-                                            "install. Read-only: nothing is changed or removed here.")
+        self.page_header(f, t("Difference"), t("What has been added to this PC compared with a clean Windows 11 "
+                                            "install. Read-only: nothing is changed or removed here."))
         # --- summary card: total + per-category counts + scan button
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
         self.diff_count = self.stat(top, "Difference")
         self.diff_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
-        self.diff_title = self.label(top, "Not scanned yet", size=16, weight="bold")
+        self.diff_title = self.label(top, t("Not scanned yet"), size=16, weight="bold")
         self.diff_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.diff_sub = self._auto_wrap(self.label(top, "Click «Scan» to compare this PC with a stock Windows 11 "
-                                                        "install.", role="sub", size=12, wraplength=430))
+        self.diff_sub = self._auto_wrap(self.label(top, t("Click «Scan» to compare this PC with a stock Windows 11 install."), role="sub", size=12, wraplength=430))
         self.diff_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
-        self.diff_btn = self.button(top, "Scan", self._diff_scan, width=120)
+        self.diff_btn = self.button(top, t("Scan"), self._diff_scan, width=120)
         self.diff_btn.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
 
         # --- result list: one header per category
         self.diff_list = self.make_list(f)
         self.diff_list.grid(row=2, column=0, sticky="nsew", pady=10)
-        self.diff_list.set_items([Item("hint", "text", "Click «Scan» to see what was added.", tone="muted")])
+        self.diff_list.set_items([Item("hint", "text", t("Click «Scan» to see what was added."), tone="muted")])
         f.grid_rowconfigure(2, weight=1)
 
     def _diff_scan(self):
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
         self.diff_btn.configure(state="disabled")
-        self.diff_title.configure(text="Scanning…")
-        self.diff_sub.configure(text="Reading folders, PATH, context menus and installed programs. "
-                                     "This takes a few seconds.")
+        self.diff_title.configure(text=t("Scanning…"))
+        self.diff_sub.configure(text=t("Reading folders, PATH, context menus and installed programs. This "
+                                       "takes a few seconds."))
         holder: dict = {}
 
         def work():
             res = difference.scan()
             # extract the program icons here (worker thread); the page turns them into images
-            holder["png"] = {id(e): icons.png_for(e.icon) for e in res.get(difference.PROGRAMS, []) if e.icon}
+            png = {id(e): icons.png_for(e.icon) for e in res.get(difference.PROGRAMS, []) if e.icon}
+            for e in res.get(difference.FOLDERS, []):       # the app's own icon, else the normal folder icon
+                exe = difference.folder_exe(e.path)
+                png[id(e)] = (icons.png_for(exe) if exe else None) or icons.folder_png()
+            holder["png"] = png
             holder["res"] = res
 
         self.run_bg(work, done=lambda: self._diff_show(holder.get("res"), holder.get("png")))
@@ -1546,6 +1572,9 @@ class App(ctk.CTk):
         """PNG bytes -> tk image ('' if there is no icon). Keeps a reference so Tk doesn't drop it."""
         if not png:
             return ""
+        cache = self.__dict__.setdefault("_icon_cache", {})   # the same PNG (folder icon) shares one image
+        if png in cache:
+            return cache[png]
         import base64
         import tkinter as tk
         try:
@@ -1553,56 +1582,55 @@ class App(ctk.CTk):
         except Exception:
             return ""
         self.__dict__.setdefault("_icon_refs", []).append(img)
+        cache[png] = img
         return img
 
     def _diff_show(self, res, pngs=None):
         self.diff_btn.configure(state="normal")
         if res is None:
-            self.diff_title.configure(text="Scan failed")
-            self.diff_sub.configure(text="Could not read the system. Try again.")
+            self.diff_title.configure(text=t("Scan failed"))
+            self.diff_sub.configure(text=t("Could not read the system. Try again."))
             return
         p = self.pal
         counts = {k: len(res.get(k, [])) for k in difference.CATEGORIES}
         total = sum(counts.values())
         self.diff_count.configure(text=str(total), text_color=p["accent_text"] if total else p["good"])
-        self.diff_title.configure(text=f"{total} additions found" if total else "Matches a clean install")
-        self.diff_sub.configure(text="  ·  ".join(f"{difference.CATEGORY_TITLES[k].replace('Extra ', '')}: {counts[k]}"
-                                                  for k in difference.CATEGORIES))
+        self.diff_title.configure(text=t("{total} additions found", total=total) if total else t("Matches a clean install"))
+        self.diff_sub.configure(text="  ·  ".join(f"{t(DIFF_SHORT[k])}: {counts[k]}" for k in difference.CATEGORIES))
         items: list[Item] = []
         for cat in difference.CATEGORIES:
             entries = res.get(cat, [])
-            items.append(Item(f"hdr_{cat}", "header", f"{difference.CATEGORY_TITLES[cat]} ({len(entries)})"))
+            items.append(Item(f"hdr_{cat}", "header", f"{t(difference.CATEGORY_TITLES[cat])} ({len(entries)})"))
             if not entries:
-                items.append(Item(f"none_{cat}", "text", "Nothing extra found.", tone="muted"))
+                items.append(Item(f"none_{cat}", "text", t("Nothing extra found."), tone="muted"))
             for i, e in enumerate(entries):
                 it = Item(f"{cat}_{i}", "text", e.name, sub=e.detail)
-                if cat == difference.PROGRAMS:      # icon left of the name ("" = placeholder tile)
+                if cat in (difference.PROGRAMS, difference.FOLDERS):    # icon left of the name ("" = placeholder tile)
                     it.icon = self._png_image((pngs or {}).get(id(e)))
                 items.append(it)
         self.diff_list.set_items(items)
 
     # ================================================================= UPDATES
     def _page_updates(self, f):
-        self.page_header(f, "Software Updates", "Check your installed apps with winget and update them "
-                                                  "in one click.")
+        self.page_header(f, t("Software Updates"), t("Check your installed apps with winget and update them in one click."))
         # --- summary card: big counter + status + progress bar + buttons
         top = self.card(f)
         top.grid(row=1, column=0, sticky="ew")
         top.grid_columnconfigure(1, weight=1)
         self.upd_count = self.stat(top, "Updates")
         self.upd_count.grid(row=0, column=0, rowspan=2, padx=(20, 14), pady=12, sticky="w")
-        self.upd_title = self.label(top, "Not checked yet", size=16, weight="bold")
+        self.upd_title = self.label(top, t("Not checked yet"), size=16, weight="bold")
         self.upd_title.grid(row=0, column=1, sticky="sw", pady=(14, 0))
-        self.upd_sub = self._auto_wrap(self.label(top, "Click «Check» to find apps with available updates.",
+        self.upd_sub = self._auto_wrap(self.label(top, t("Click «Check» to find apps with available updates."),
                                                   role="sub", size=12, wraplength=430))
         self.upd_sub.grid(row=1, column=1, sticky="ew", pady=(0, 14))
         btns = ctk.CTkFrame(top, fg_color="transparent")
         btns.grid(row=0, column=2, rowspan=2, padx=14, pady=12, sticky="e")
-        self.upd_btn_update = self.button(btns, "Update selected", self._upd_selected, kind="secondary",
+        self.upd_btn_update = self.button(btns, t("Update selected"), self._upd_selected, kind="secondary",
                                           width=190)
         self.upd_btn_update.pack(side="right", padx=(8, 0))
         self.upd_btn_update.configure(state="disabled")
-        self.upd_btn_check = self.button(btns, "Check", self._upd_check, width=120)
+        self.upd_btn_check = self.button(btns, t("Check"), self._upd_check, width=120)
         self.upd_btn_check.pack(side="right")
         self.upd_bar = self.styled(ctk.CTkProgressBar, top, "progress", height=6, corner_radius=3)
         self.upd_bar.set(0)
@@ -1610,8 +1638,7 @@ class App(ctk.CTk):
         # --- package list
         self.upd_list = self.make_list(f, on_change=lambda it: self._upd_refresh())
         self.upd_list.grid(row=2, column=0, sticky="nsew", pady=10)
-        self.upd_list.set_items([Item("hint", "text", "Click «Check» to see whether your apps are "
-                                                      "up to date.", tone="muted")])
+        self.upd_list.set_items([Item("hint", "text", t("Click «Check» to see whether your apps are up to date."), tone="muted")])
         log, self.upd_log, self.upd_out = self.make_log(f, height=110)
         log.grid(row=3, column=0, sticky="nsew")
         f.grid_rowconfigure(2, weight=4)
@@ -1647,11 +1674,11 @@ class App(ctk.CTk):
         """Updates the button text and the 'select all' row when the selection changes."""
         pkgs = [it for it in self._upd_packages() if it.enabled]
         sel = [it for it in pkgs if it.checked]
-        self.upd_btn_update.configure(text=f"Update selected ({len(sel)})" if sel else "Update selected",
+        self.upd_btn_update.configure(text=t("Update selected ({v})", v=len(sel)) if sel else t("Update selected"),
                                       state="normal" if sel and not self.busy else "disabled")
         allrow = self.upd_list.get("all")
         if allrow:
-            allrow.action = "Select none" if pkgs and len(sel) == len(pkgs) else "Select all"
+            allrow.action = t("Select none") if pkgs and len(sel) == len(pkgs) else t("Select all")
             allrow.right = f"{len(sel)}/{len(pkgs)} selected"
             self.upd_list.render_keep_scroll()
 
@@ -1673,17 +1700,17 @@ class App(ctk.CTk):
     # flows
     def _upd_check(self):
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
         holder = {}
 
         def work():
-            self.upd_out("» Checking for updates with winget…")
+            self.upd_out(t("» Checking for updates with winget…"))
             holder["res"] = maintenance.check_updates()
 
         self.upd_btn_check.configure(state="disabled")
         self.upd_btn_update.configure(state="disabled")
-        self._upd_status("…", "Checking…", "Querying winget sources, this may take a moment.")
+        self._upd_status("…", t("Checking…"), t("Querying winget sources, this may take a moment."))
         self._upd_progress(indeterminate=True)
         self.run_bg(work, done=lambda: self._upd_render(holder.get("res")))
 
@@ -1691,35 +1718,35 @@ class App(ctk.CTk):
         from datetime import datetime
         self._upd_progress(None)
         self.upd_btn_check.configure(state="normal")
-        stamp = f"Last checked {datetime.now():%H:%M}"
+        stamp = t("Last checked {time}", time=f"{datetime.now():%H:%M}")
         if res is None or not res.ok:
-            msg = res.message if res else "The check couldn't be completed."
-            self._upd_status("!", "Couldn't check", msg, tone="warn")
+            msg = res.message if res else t("The check couldn't be completed.")
+            self._upd_status("!", t("Couldn't check"), msg, tone="warn")
             self.upd_list.set_items([Item("err", "text", msg, tone="warn")])
             self.upd_out("[ERROR] " + msg)
             self._upd_refresh()
             return
         ups = res.updates
         if not ups:
-            self._upd_status("✔", "Everything is up to date", f"{stamp} · no apps have updates.", tone="good")
-            self.upd_list.set_items([Item("none", "text", "✔  All your apps are up to date.", tone="good")])
-            self.upd_out("No updates found.")
+            self._upd_status("✔", t("Everything is up to date"), t("{stamp} · no apps have updates.", stamp=stamp), tone="good")
+            self.upd_list.set_items([Item("none", "text", t("✔  All your apps are up to date."), tone="good")])
+            self.upd_out(t("No updates found."))
             self._upd_refresh()
             return
-        self._upd_status(str(len(ups)), "updates available",
-                         f"{stamp} · select the ones you want to update.")
-        items = [Item("all", "action", "Apps with pending updates", sub="The version change is shown on the right.",
-                      action="Select all", callback=self._upd_toggle_all)]
+        self._upd_status(str(len(ups)), t("updates available"),
+                         t("{stamp} · select the ones you want to update.", stamp=stamp))
+        items = [Item("all", "action", t("Apps with pending updates"), sub=t("The version change is shown on the right."),
+                      action=t("Select all"), callback=self._upd_toggle_all)]
         for u in ups:
             sub = f"{u.id}  ·  {u.source or 'winget'}"
             if u.truncated:
-                sub += "  ·  ID is truncated, can't be updated from here"
+                sub += t("  ·  ID is truncated, can't be updated from here")
             items.append(Item(f"pkg:{u.id}", "check", u.name or u.id, sub=sub,
                               right=f"{u.current or '?'}  →  {u.available}", checked=not u.truncated,
                               enabled=not u.truncated, tone="muted" if u.truncated else "normal",
                               data={"pkg": u}))
         self.upd_list.set_items(items)
-        self.upd_out(f"{len(ups)} updates found.")
+        self.upd_out(t("{v} updates found.", v=len(ups)))
         self._upd_refresh()
         self._upd_fetch_sizes([u for u in ups if not u.truncated])
 
@@ -1743,33 +1770,34 @@ class App(ctk.CTk):
         if it is None:
             return
         base = f"{u.id}  ·  {u.source or 'winget'}"
-        it.sub = base + (f"  ·  download {maintenance.fmt_size(u.size)}" if u.size else "  ·  size unknown")
+        it.sub = base + (t("  ·  download {size}", size=maintenance.fmt_size(u.size)) if u.size
+                         else t("  ·  size unknown"))
         self.upd_list.render_keep_scroll()
         pkgs = [x.data["pkg"] for x in self._upd_packages() if x.enabled]
         known = [x.size for x in pkgs if x.size]
         if known and self.active_tab == "Updates" and not self.busy:
             pending = len(pkgs) - sum(1 for x in pkgs if x.size is not None or x is u)
-            tail = "" if not pending else f" (+{pending} sizes loading…)"
-            self.upd_sub.configure(text=f"Total download ≈ {maintenance.fmt_size(sum(known))}{tail} · "
-                                        "select the ones you want to update.")
+            tail = "" if not pending else t(" (+{n} sizes loading…)", n=pending)
+            self.upd_sub.configure(text=t("Total download ≈ {v}{tail} · select the ones you want to update.", v=maintenance.fmt_size(sum(known)), tail=tail))
 
     def _upd_selected(self):
         sel = [it for it in self._upd_packages() if it.enabled and it.checked]
         if not sel:
-            self.info("Select an app to update.")
+            self.info(t("Select an app to update."))
             return
         n = len(sel)
         if self.settings["dry_run"]:
             for it in sel:
-                self._upd_mark(it.key, "dry run: would be updated", "muted")
-            self.upd_out(f"[DRY RUN] {n} apps would be updated: " + ", ".join(it.text for it in sel))
+                self._upd_mark(it.key, t("dry run: would be updated"), "muted")
+            self.upd_out(t("[DRY RUN] {n} apps would be updated: {names}", n=n, names=", ".join(it.text for it in sel)))
             return
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
         names = "\n".join(f"  • {it.text}  ({it.data['pkg'].current} → {it.data['pkg'].available})"
-                          for it in sel[:12]) + (f"\n  … and {n - 12} more apps" if n > 12 else "")
-        if not self.ask(f"{n} apps will be updated:\n{names}\n\nPrograms being updated may close. Continue?"):
+                          for it in sel[:12]) + (t("\n  … and {n} more apps", n=n - 12) if n > 12 else "")
+        if not self.ask(t("{n} apps will be updated:\n{names}\n\nPrograms being updated may close. "
+                          "Continue?", n=n, names=names)):
             return
         result = {"ok": 0, "bytes": 0}
 
@@ -1778,8 +1806,8 @@ class App(ctk.CTk):
                 pkg = it.data["pkg"]
                 versions = f"{pkg.current} → {pkg.available}"
                 known = f" · {maintenance.fmt_size(pkg.size)}" if pkg.size else ""
-                self.ui(self._upd_mark, it.key, f"⟳ starting…{known}", "normal")
-                self.ui(self._upd_status, f"{i}/{n}", f"Updating: {it.text}", f"{versions}{known} · preparing…")
+                self.ui(self._upd_mark, it.key, t("⟳ starting…{known}", known=known), "normal")
+                self.ui(self._upd_status, f"{i}/{n}", t("Updating: {text}", text=it.text), t("{versions}{known} · preparing…", versions=versions, known=known))
                 self.ui(self._upd_progress, indeterminate=True)     # moving bar until real numbers arrive
                 self.upd_out(f"» {it.text} ({pkg.id})")
                 last = {"t": 0.0, "total": pkg.size, "phase": ""}
@@ -1798,21 +1826,21 @@ class App(ctk.CTk):
                         # the whole installer is on disk: now it is being installed (no numbers for that)
                         if last["phase"] != "install":
                             last["phase"] = "install"
-                            self.ui(self._upd_mark, it.key, "⟳ installing…", "normal")
-                            self.ui(self._upd_status, f"{i}/{n}", f"Installing: {it.text}",
-                                    f"{versions} · downloaded {maintenance.fmt_size(p.total)} · installing… "
-                                    "if a Windows permission (UAC) prompt appears, approve it")
+                            self.ui(self._upd_mark, it.key, t("⟳ installing…"), "normal")
+                            self.ui(self._upd_status, f"{i}/{n}", t("Installing: {text}", text=it.text),
+                                    t("{versions} · downloaded {v} · installing… if a Windows permission "
+                                      "(UAC) prompt appears, approve it", versions=versions, v=maintenance.fmt_size(p.total)))
                             self.ui(self._upd_progress, indeterminate=True)
                         return
                     last["phase"] = "download"
                     if p.total:
                         size = f"{maintenance.fmt_size(p.done)} / {maintenance.fmt_size(p.total)}"
-                        right, sub = f"⟳ {size}", f"{versions} · Downloading {size} ({pct})"
+                        right, sub = f"⟳ {size}", t("{versions} · Downloading {size} ({pct})", versions=versions, size=size, pct=pct)
                     else:
-                        of = f" of {maintenance.fmt_size(last['total'])}" if last["total"] else ""
-                        right, sub = f"⟳ {pct}{of}", f"{versions} · Working… {pct}{of}"
+                        of = t(" of {size}", size=maintenance.fmt_size(last["total"])) if last["total"] else ""
+                        right, sub = f"⟳ {pct}{of}", t("{versions} · Working… {pct}{of}", versions=versions, pct=pct, of=of)
                     self.ui(self._upd_mark, it.key, right, "normal")
-                    self.ui(self._upd_status, f"{i}/{n}", f"Updating: {it.text}", sub)
+                    self.ui(self._upd_status, f"{i}/{n}", t("Updating: {text}", text=it.text), sub)
                     if frac is not None:
                         self.ui(self._upd_progress, (i - 1 + frac) / n)
 
@@ -1823,8 +1851,8 @@ class App(ctk.CTk):
                     result["bytes"] += last["total"] or 0
                     self.ui(self._upd_mark, it.key, f"✔ {pkg.available}{size}", "good", checked=False, enabled=False)
                 else:
-                    self.ui(self._upd_mark, it.key, f"✖ failed ({maintenance.rc_text(rc)})", "warn")
-                    self.upd_out(f"[ERROR] {it.text}: exit code {maintenance.rc_text(rc)}")
+                    self.ui(self._upd_mark, it.key, t("✖ failed ({v})", v=maintenance.rc_text(rc)), "warn")
+                    self.upd_out(t("[ERROR] {text}: exit code {v}", text=it.text, v=maintenance.rc_text(rc)))
                 self.ui(self._upd_progress, i / n)
 
         def done():
@@ -1832,11 +1860,11 @@ class App(ctk.CTk):
             self._upd_progress(None)
             self.upd_btn_check.configure(state="normal")
             tone = "good" if ok == n else "warn"
-            got = f"{maintenance.fmt_size(result['bytes'])} downloaded. " if result["bytes"] else ""
-            self._upd_status(f"{ok}/{n}", "Updates complete" if ok == n else "Some updates failed",
-                             got + ("See the log below for details." if ok == n
-                                    else "See the log below for details on the failed ones."), tone=tone)
-            self.upd_out(f"[DONE] {ok}/{n} apps updated." + (f" {got.strip()}" if got else ""))
+            got = t("{size} downloaded. ", size=maintenance.fmt_size(result["bytes"])) if result["bytes"] else ""
+            self._upd_status(f"{ok}/{n}", t("Updates complete") if ok == n else t("Some updates failed"),
+                             got + (t("See the log below for details.") if ok == n
+                                    else t("See the log below for details on the failed ones.")), tone=tone)
+            self.upd_out(t("[DONE] {ok}/{n} apps updated.", ok=ok, n=n) + (f" {got.strip()}" if got else ""))
             self._upd_refresh()
 
         self.upd_btn_check.configure(state="disabled")
@@ -1852,19 +1880,19 @@ class App(ctk.CTk):
     GLASS_SUB_UNSUPPORTED = "  (Not supported on this Windows version: requires Windows 11 22H2+.)"
 
     def _page_theme(self, f):
-        self.page_header(f, "Appearance", "Click a theme; it's applied and saved right away.")
+        self.page_header(f, t("Appearance"), t("Click a theme; it's applied and saved right away."))
         # --- theme preview cards: each one is a mini window drawn in that theme's OWN colors
         box = self.card(f)
         box.grid(row=1, column=0, sticky="ew")
         hdr = ctk.CTkFrame(box, fg_color="transparent")
         hdr.pack(fill="x", padx=18, pady=(14, 2))
-        self.label(hdr, "THEME", role="accent", size=12, weight="bold").pack(side="left")
+        self.label(hdr, t("THEME"), role="accent", size=12, weight="bold").pack(side="left")
         self.theme_hint = self.label(hdr, "", role="sub", size=11)
         self.theme_hint.pack(side="right")
         grid = ctk.CTkFrame(box, fg_color="transparent")
         grid.pack(fill="x", padx=12, pady=(2, 12))
         self._theme_cards: dict[str, dict] = {}
-        cols = 3
+        cols = 4
         for i in range(cols):
             grid.grid_columnconfigure(i, weight=1, uniform="theme")
         for i, (name, tp) in enumerate(THEMES.items()):
@@ -1880,7 +1908,7 @@ class App(ctk.CTk):
             nm.pack(side="left")
             mark = ctk.CTkLabel(row, text="", font=(FONT_TEXT, 11, "bold"))
             mark.pack(side="right")
-            sub = self.label(card, "Dark · supports glass" if tp["glass"] else "Light · solid background", role="sub",
+            sub = self.label(card, t("Dark · supports glass") if tp["glass"] else t("Light · solid background"), role="sub",
                              size=11)
             sub.pack(anchor="w", padx=12, pady=(0, 10))
             for w in (card, cv, row, nm, mark, sub):
@@ -1894,8 +1922,8 @@ class App(ctk.CTk):
         self.theme_list.grid(row=2, column=0, sticky="new", pady=(10, 0))
         self.theme_list.grid_propagate(False)
         self.theme_list.set_items([
-            Item("hdr_fx", "header", "Effects"),
-            Item("glass", "toggle", "Glass effect (acrylic)", sub=self.GLASS_SUB,
+            Item("hdr_fx", "header", t("Effects")),
+            Item("glass", "toggle", t("Glass effect (acrylic)"), sub=self.GLASS_SUB,
                  checked=bool(self.settings.get("glass", True)), callback=self._toggle_glass)])
         # the glass row's sub text and enabled state depend on the theme; repaint cards and row together
         self._paint_theme_cards()
@@ -1938,8 +1966,8 @@ class App(ctk.CTk):
             for name, parts in self._theme_cards.items():
                 on = name == self.theme_name
                 parts["card"].configure(fg_color=p["card2"], border_color=p["accent"] if on else p["sep"])
-                parts["mark"].configure(text="✓ Selected" if on else "", text_color=p["accent_text"])
-            self.theme_hint.configure(text=f"Active theme: {self.theme_name}")
+                parts["mark"].configure(text=t("✓ Selected") if on else "", text_color=p["accent_text"])
+            self.theme_hint.configure(text=t("Active theme: {theme_name}", theme_name=self.theme_name))
         lst = getattr(self, "theme_list", None)
         if lst is not None and lst.get("glass") is not None:
             # glass is only used by dark themes; the saved setting itself is left untouched here
@@ -1975,7 +2003,7 @@ class App(ctk.CTk):
 
     # first-run glass performance check (see glass_probe.py)
     GLASS_PROBE_ENABLED = True   # tests set this to False
-    GLASS_AUTO_OFF_MSG = "Glass effect turned off automatically: the window was slow with it."
+    GLASS_AUTO_OFF_MSG = N_("Glass effect turned off automatically: the window was slow with it.")
 
     def _maybe_probe_glass(self) -> None:
         """Runs once, only when glass is really on and the user has not chosen it themselves."""
@@ -2000,78 +2028,114 @@ class App(ctk.CTk):
             self.settings["glass"] = False
             self._glass_failed = False
             self.apply_theme(self.theme_name)   # switches to the solid background and updates the Theme row
-            self._set_status(self.GLASS_AUTO_OFF_MSG)
+            self._set_status(t(self.GLASS_AUTO_OFF_MSG))
 
     # ================================================================ SETTINGS
-    AUTO_SUB = ("Applies safe improvements when the app starts. Not allowed if another optimization program is "
-                "installed or running.")
+    AUTO_SUB = N_("Applies safe improvements when the app starts. Not allowed if another optimization program is "
+                  "installed or running.")
 
-    INTERVALS = [("Every 6 hours", 6), ("Every 12 hours", 12), ("Once a day", 24), ("Every 3 days", 72),
-                 ("Once a week", 168)]
-    FILE_AGES = [("Older than 1 hour", 1), ("Older than 6 hours", 6), ("Older than 24 hours", 24),
-                 ("Older than 3 days", 72), ("Older than 1 week", 168)]
+    INTERVALS = [(N_("Every 6 hours"), 6), (N_("Every 12 hours"), 12), (N_("Once a day"), 24),
+                 (N_("Every 3 days"), 72), (N_("Once a week"), 168)]
+    FILE_AGES = [(N_("Older than 1 hour"), 1), (N_("Older than 6 hours"), 6), (N_("Older than 24 hours"), 24),
+                 (N_("Older than 3 days"), 72), (N_("Older than 1 week"), 168)]
 
     def _choice_label(self, options, value, default):
         return next((lbl for lbl, v in options if v == value), default)
 
     def _page_settings(self, f):
-        self.page_header(f, "Settings", "Automatic speed-up, safety and app preferences. "
-                                       "Changes are saved right away.")
+        self.page_header(f, t("Settings"), t("Automatic speed-up, safety and app preferences. Changes are saved "
+                                          "right away."))
+        self._language_card(f).grid(row=1, column=0, sticky="ew", pady=(0, 10))
         self.set_list = self.make_list(f)
-        self.set_list.grid(row=1, column=0, sticky="nsew")
+        self.set_list.grid(row=2, column=0, sticky="nsew")
         s = self.settings
         save = lambda it, v: self._save_value(it.key, v)   # noqa: E731
+        intervals = [(t(lbl), v) for lbl, v in self.INTERVALS]       # translated when the page is built
+        file_ages = [(t(lbl), v) for lbl, v in self.FILE_AGES]
         admin_row = (
-            Item("admin", "text", "✔  Running as administrator; all features are available.",
+            Item("admin", "text", t("✔  Running as administrator; all features are available."),
                  tone="good")
             if self.is_admin else
-            Item("admin", "action", "Restart as administrator",
-                 sub="Currently running as a standard user. Debloat, repair and the sign-in task need administrator rights.",
-                 action="Elevate", callback=lambda it: self._relaunch_ask()))
+            Item("admin", "action", t("Restart as administrator"),
+                 sub=t("Currently running as a standard user. Debloat, repair and the sign-in "
+                       "task need administrator rights."),
+                 action=t("Elevate"), callback=lambda it: self._relaunch_ask()))
         self.set_list.set_items([
-            Item("hdr_auto", "header", "Automatic speed-up",
-                 sub="Automatic mode can't be turned on if another optimization program is present."),
-            Item("auto_optimize", "toggle", "Automatic PC speed-up", sub=self.AUTO_SUB,
+            Item("hdr_auto", "header", t("Automatic speed-up"),
+                 sub=t("Automatic mode can't be turned on if another optimization program is "
+                       "present.")),
+            Item("auto_optimize", "toggle", t("Automatic PC speed-up"), sub=t(self.AUTO_SUB),
                  checked=bool(s["auto_optimize"]), callback=self._toggle_auto),
-            Item("auto_interval_hours", "choice", "How often to run", sub="Automatic improvements run at most this often.",
-                 right=self._choice_label(self.INTERVALS, s["auto_interval_hours"], "Once a day"),
-                 data={"options": self.INTERVALS}, callback=save),
-            Item("auto_include_debloat", "toggle", "Include Win11Debloat performance settings",
-                 sub="Turns off background load such as telemetry, Bing, suggestions and game recording (reversible).",
+            Item("auto_interval_hours", "choice", t("How often to run"), sub=t("Automatic improvements run at most this often."),
+                 right=self._choice_label(intervals, s["auto_interval_hours"], t("Once a day")),
+                 data={"options": intervals}, callback=save),
+            Item("auto_include_debloat", "toggle", t("Include Win11Debloat performance settings"),
+                 sub=t("Turns off background load such as telemetry, Bing, suggestions and "
+                       "game recording (reversible)."),
                  checked=bool(s["auto_include_debloat"]), callback=self._toggle_simple),
-            Item("task", "toggle", "Run in the background at sign-in",
-                 sub="Adds a task to Task Scheduler (requires administrator).", checked=False, callback=self._toggle_task),
-            Item("hdr_clean", "header", "Cleanup"),
-            Item("min_file_age_hours", "choice", "Keep recent files",
-                 sub="Temporary files newer than this aren't deleted; files of open programs are kept.",
-                 right=self._choice_label(self.FILE_AGES, s["min_file_age_hours"], "Older than 24 hours"),
-                 data={"options": self.FILE_AGES}, callback=save),
-            Item("hdr_safe", "header", "Safety"),
-            Item("create_restore_point", "toggle", "Create a restore point before changes",
-                 sub="Recommended. If it can't be created, system settings are left unchanged.",
+            Item("task", "toggle", t("Run in the background at sign-in"),
+                 sub=t("Adds a task to Task Scheduler (requires administrator)."), checked=False, callback=self._toggle_task),
+            Item("hdr_clean", "header", t("Cleanup")),
+            Item("min_file_age_hours", "choice", t("Keep recent files"),
+                 sub=t("Temporary files newer than this aren't deleted; files of open "
+                       "programs are kept."),
+                 right=self._choice_label(file_ages, s["min_file_age_hours"], t("Older than 24 hours")),
+                 data={"options": file_ages}, callback=save),
+            Item("hdr_safe", "header", t("Safety")),
+            Item("create_restore_point", "toggle", t("Create a restore point before changes"),
+                 sub=t("Recommended. If it can't be created, system settings are left "
+                       "unchanged."),
                  checked=bool(s["create_restore_point"]), callback=self._toggle_simple),
-            Item("dry_run", "toggle", "Dry run mode",
-                 sub="No files are deleted and no settings change; it only shows what would be done.",
+            Item("dry_run", "toggle", t("Dry run mode"),
+                 sub=t("No files are deleted and no settings change; it only shows what would "
+                       "be done."),
                  checked=bool(s["dry_run"]), callback=self._toggle_simple),
-            Item("hdr_tools", "header", "Tools"),
-            Item("conflicts", "action", "Check for conflicting programs",
-                 sub="Looks for programs like CCleaner, Razer Cortex and Advanced SystemCare.",
-                 action="Check", callback=lambda it: self._check_conflicts()),
-            Item("auto_now", "action", "Apply safe improvements now",
-                 sub="Runs what automatic mode does, once, right now.",
-                 action="Run", callback=lambda it: self._auto_now()),
-            Item("hdr_app", "header", "App"),
+            Item("hdr_tools", "header", t("Tools")),
+            Item("conflicts", "action", t("Check for conflicting programs"),
+                 sub=t("Looks for programs like CCleaner, Razer Cortex and Advanced "
+                       "SystemCare."),
+                 action=t("Check"), callback=lambda it: self._check_conflicts()),
+            Item("auto_now", "action", t("Apply safe improvements now"),
+                 sub=t("Runs what automatic mode does, once, right now."),
+                 action=t("Run"), callback=lambda it: self._auto_now()),
+            Item("hdr_app", "header", t("App")),
             admin_row,
-            Item("data_dir", "action", "Settings and log folder", sub=str(paths.data_dir()),
-                 action="Open folder", callback=lambda it: system.open_target(str(paths.data_dir()))),
+            Item("data_dir", "action", t("Settings and log folder"), sub=str(paths.data_dir()),
+                 action=t("Open folder"), callback=lambda it: system.open_target(str(paths.data_dir()))),
             Item("about", "text", f"{APP_NAME} v{VERSION}  ·  Win11Debloat "
                                   f"{self.bridge.version if self.bridge else '—'}  ·  GPL-3.0", tone="muted"),
         ])
         log, self.set_log, self.set_out = self.make_log(f, height=90)
-        log.grid(row=2, column=0, sticky="nsew", pady=(10, 0))
-        f.grid_rowconfigure(1, weight=1)
+        log.grid(row=3, column=0, sticky="nsew", pady=(10, 0))
+        f.grid_rowconfigure(2, weight=1)
         threading.Thread(target=lambda: self.ui(lambda v: self.set_list.update_item("task", checked=v),
                                                 maintenance.task_exists()), daemon=True).start()
+
+    LANG_GLYPH = ""   # Segoe Fluent Icons: "Language"
+
+    def _language_card(self, page):
+        """Language picker: the language icon, a title and a drop-down with the native + English names."""
+        card = self.card(page)
+        card.grid_columnconfigure(1, weight=1)
+        self.lang_icon = self.styled(ctk.CTkLabel, card, "langicon", text=self.LANG_GLYPH, font=(FONT_ICON, 20),
+                                     width=44, height=44, corner_radius=10)
+        self.lang_icon.grid(row=0, column=0, rowspan=2, padx=(18, 12), pady=12, sticky="w")
+        self.label(card, t("Language"), size=15, weight="bold").grid(row=0, column=1, sticky="sw", pady=(12, 0))
+        self.lang_hint = self._auto_wrap(self.label(card, t("The interface language is applied after the app is "
+                                                           "restarted."), role="sub", size=12, wraplength=480))
+        self.lang_hint.grid(row=1, column=1, sticky="new", pady=(0, 12))
+        self.lang_names = {code: i18n.lang_name(code) for code, _, _ in i18n.LANGS}      # Turkish first
+        self.lang_menu = self.styled(ctk.CTkOptionMenu, card, "option", values=list(self.lang_names.values()),
+                                     command=self._on_language, width=240, height=36, dynamic_resizing=False,
+                                     font=(FONT_TEXT, 13), dropdown_font=(FONT_TEXT, 13))
+        self.lang_menu.set(self.lang_names.get(self.settings["language"], self.lang_names[i18n.DEFAULT]))
+        self.lang_menu.grid(row=0, column=2, rowspan=2, padx=18, pady=12, sticky="e")
+        return card
+
+    def _on_language(self, label: str) -> None:
+        code = next((c for c, n in self.lang_names.items() if n == label), i18n.DEFAULT)
+        self.settings["language"] = code
+        self.lang_hint.configure(text=t("The interface language is applied after the app is restarted."))
 
     def _save_value(self, key, value):
         self.settings[key] = value
@@ -2085,29 +2149,29 @@ class App(ctk.CTk):
     def _toggle_auto(self, it, value):
         if not value:
             self.settings["auto_optimize"] = False
-            self.set_out("[SETTING] Automatic speed-up turned off.")
+            self.set_out(t("[SETTING] Automatic speed-up turned off."))
             return True
-        self.set_list.update_item("auto_optimize", enabled=False, sub="Checking for conflicting programs…")
-        self.set_out("[CHECK] Looking for conflicting optimization programs…")
+        self.set_list.update_item("auto_optimize", enabled=False, sub=t("Checking for conflicting programs…"))
+        self.set_out(t("[CHECK] Looking for conflicting optimization programs…"))
         threading.Thread(target=lambda: self.ui(self._finish_toggle_auto, conflicts.detect()), daemon=True).start()
         return False   # the switch stays off until the result arrives
 
     def _finish_toggle_auto(self, found):
         if found:
             self.settings["auto_optimize"] = False
-            self.set_list.update_item("auto_optimize", enabled=True, checked=False, sub=self.AUTO_SUB)
+            self.set_list.update_item("auto_optimize", enabled=True, checked=False, sub=t(self.AUTO_SUB))
             self.set_out("[BLOCKED] " + ", ".join(str(c) for c in found))
             self.warn(conflicts.blocking_message(found))
             return
         self.settings["auto_optimize"] = True
-        self.set_list.update_item("auto_optimize", enabled=True, checked=True, sub=self.AUTO_SUB)
-        self.set_out("[SETTING] Automatic speed-up is ON. No conflicting programs found.")
+        self.set_list.update_item("auto_optimize", enabled=True, checked=True, sub=t(self.AUTO_SUB))
+        self.set_out(t("[SETTING] Automatic speed-up is ON. No conflicting programs found."))
 
     def _toggle_task(self, it, value):
-        if not self.need_admin("Task Scheduler"):
+        if not self.need_admin(t("Task Scheduler")):
             return False
         if value and not self.settings["auto_optimize"]:
-            self.info("Turn on «Automatic PC speed-up» first.")
+            self.info(t("Turn on «Automatic PC speed-up» first."))
             return False
 
         def work():
@@ -2119,7 +2183,7 @@ class App(ctk.CTk):
     def _check_conflicts(self):
         def work():
             found = conflicts.detect()
-            self.set_out("No conflicting programs. ✓" if not found else "\n".join(f"  • {c}" for c in found))
+            self.set_out(t("No conflicting programs. ✓") if not found else "\n".join(f"  • {c}" for c in found))
             if found:
                 self.ui(self.warn, conflicts.blocking_message(found))
         self.run_bg(work)
@@ -2130,11 +2194,12 @@ class App(ctk.CTk):
             if res.conflicts:
                 self.ui(self.warn, conflicts.blocking_message(res.conflicts))
             else:
-                self.set_out(f"[AUTO] {res.reason} Applied: {', '.join(res.applied) or 'none'}")
+                self.set_out(t("[AUTO] {reason} Applied: {applied}", reason=res.reason,
+                               applied=", ".join(res.applied) or t("none")))
         if self.busy:
-            self.warn("Another task is still running, please wait.")
+            self.warn(t("Another task is still running, please wait."))
             return
-        if self.settings["dry_run"] or self.ask("Safe improvements will now be applied automatically. Continue?"):
+        if self.settings["dry_run"] or self.ask(t("Safe improvements will now be applied automatically. Continue?")):
             self.run_bg(work)
 
     def _relaunch(self):
@@ -2148,9 +2213,9 @@ class App(ctk.CTk):
                 self.settings["auto_optimize"] = False
                 self.ui(lambda: self.set_list.update_item("auto_optimize", checked=False))
                 self.ui(self.warn, conflicts.blocking_message(res.conflicts) +
-                        "\n\nAutomatic speed-up has been turned off.")
+                        t("\n\nAutomatic speed-up has been turned off."))
             elif res.ran:
-                self.set_out(f"[AUTO] Ran at startup. Applied: {', '.join(res.applied) or 'none'}")
+                self.set_out(t("[AUTO] Ran at startup. Applied: {applied}", applied=", ".join(res.applied) or t("none")))
         self.run_bg(work)
 
 

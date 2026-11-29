@@ -235,3 +235,25 @@ def test_difference_module_has_no_write_api():
     for banned in ("SetValue", "CreateKey", "DeleteKey", "DeleteValue", "subprocess", "os.remove",
                    "shutil", "startfile", "os.system"):
         assert banned not in src, banned
+
+
+def test_folder_exe_prefers_app_named_like_folder_and_skips_uninstallers(tmp_path):
+    app = tmp_path / "Cool App"
+    app.mkdir()
+    for n in ("unins000.exe", "setup.exe", "zzhelper.exe", "CoolApp.exe", "other.exe"):
+        (app / n).write_bytes(b"MZ")
+    assert difference.folder_exe(str(app)).endswith("CoolApp.exe")
+
+
+def test_folder_exe_looks_one_level_down_and_none_without_exe(tmp_path):
+    d = tmp_path / "Tool"
+    (d / "bin").mkdir(parents=True)
+    (d / "bin" / "tool.exe").write_bytes(b"MZ")
+    assert difference.folder_exe(str(d)).endswith("tool.exe")
+    empty = tmp_path / "Data"
+    empty.mkdir()
+    (empty / "notes.txt").write_text("x")
+    (tmp_path / "OnlyUninstall").mkdir()
+    (tmp_path / "OnlyUninstall" / "uninstall.exe").write_bytes(b"MZ")
+    assert difference.folder_exe(str(empty)) is None
+    assert difference.folder_exe(str(tmp_path / "OnlyUninstall")) is None
