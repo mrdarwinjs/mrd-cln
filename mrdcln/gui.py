@@ -143,6 +143,25 @@ class _Stat(ctk.CTkLabel):
         super().configure(require_redraw=require_redraw, **kw)
 
 
+class _LogBox(ctk.CTkTextbox):
+    """CTkTextbox that cancels its scrollbar poll when destroyed.
+
+    customtkinter re-schedules that poll every 200 ms and never cancels it. After a language switch the
+    stale timer could hit a new event binding that got the same Tcl name (TypeError in the sidebar).
+    """
+    _poll = None
+
+    def after(self, ms, func=None, *args):      # the poll is the only thing the textbox schedules
+        self._poll = super().after(ms, func, *args)
+        return self._poll
+
+    def destroy(self):
+        if self._poll is not None:
+            self.after_cancel(self._poll)
+            self._poll = None
+        super().destroy()
+
+
 class App(ctk.CTk):
     # Only the visible page is built at startup; the rest follow one by one once the window is up.
     LAZY_PAGES = True          # tests turn this off to get every page right away
@@ -277,7 +296,7 @@ class App(ctk.CTk):
         hdr = ctk.CTkFrame(c, fg_color="transparent")
         hdr.pack(fill="x", padx=12, pady=(8, 0))
         self.label(hdr, t("Activity log"), role="sub", size=11, weight="bold").pack(side="left")
-        box = self.styled(ctk.CTkTextbox, c, "log", height=height, corner_radius=6, font=(FONT_MONO, 12),
+        box = self.styled(_LogBox, c, "log", height=height, corner_radius=6, font=(FONT_MONO, 12),
                           border_width=0, state="disabled", wrap="word")
         box.pack(fill="both", expand=True, padx=8, pady=(4, 8))
         box.tag_config("placeholder", foreground=self.pal["subtext"])
@@ -325,8 +344,8 @@ class App(ctk.CTk):
         padx = (14 if glyph else 20, 20)
         self.label(c, title, size=24, weight="bold", family=FONT_DISPLAY).grid(row=0, column=1, sticky="sw",
                                                                              padx=padx, pady=(14, 0))
-        self.label(c, subtitle, role="sub", size=13, wraplength=760).grid(row=1, column=1, sticky="nw", padx=padx,
-                                                                         pady=(0, 14))
+        sub = self.label(c, subtitle, role="sub", size=13, wraplength=600)
+        self._auto_wrap(sub).grid(row=1, column=1, sticky="ew", padx=padx, pady=(0, 14))
         return c
 
     def _auto_wrap(self, label, slack: int = 8):
@@ -338,7 +357,8 @@ class App(ctk.CTk):
             if w < 50 or abs(w - state["width"]) <= 3:
                 return
             state["width"] = w
-            wrap = w - slack
+            # winfo sizes are physical pixels; wraplength is scaled again by customtkinter (display scaling)
+            wrap = int(label._reverse_widget_scaling(w)) - slack
             if wrap != state["wrap"]:
                 state["wrap"] = wrap
                 label.configure(wraplength=wrap)

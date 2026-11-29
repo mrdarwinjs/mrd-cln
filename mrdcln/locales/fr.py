@@ -163,7 +163,7 @@ STRINGS = {
     'not scanned': 'non scanné',
     'Not scanned yet': 'Pas encore scanné',
     'Nothing extra found.': 'Rien de supplémentaire trouvé.',
-    'Nothing selected yet': "Rien de sélectionné pour l'instant",
+    'Nothing selected yet': 'Aucune sélection',
     'Nothing to clean': 'Rien à nettoyer',
     'Older than 1 hour': 'Plus de 1 heure',
     'Older than 1 week': 'Plus de 1 semaine',

@@ -75,3 +75,27 @@ def test_empty_placeholders_are_neutral_page_icons(app):
     assert app.speed_score.cget("text_color") == app.pal["subtext"]
     assert app.upd_count.cget("text") == dict(TABS)["Updates"]
     assert app.upd_count.cget("text_color") == app.pal["subtext"]
+
+
+def test_language_rebuild_leaves_no_log_timers_behind(app):
+    app.update()
+    polls = [box._poll for box in app.logs]
+    assert polls and all(polls)
+    app._rebuild_ui("de")
+    assert not set(polls) & set(app.tk.splitlist(app.tk.call("after", "info")))
+
+
+def test_page_header_subtitles_are_not_clipped_at_min_size(app):
+    from mrdcln import gui
+    app.deiconify()
+    app.geometry("1020x700")
+    checked = 0
+    for tab in gui.TAB_NAMES:
+        app.switch_tab(tab)
+        _settle(app)
+        header = app.frames[tab].grid_slaves(row=0)[0]
+        for label in header.grid_slaves(row=1):
+            if label.winfo_width() >= 50:           # 0/1 px = not laid out in this environment
+                assert label.winfo_reqwidth() - label.winfo_width() <= 6, tab
+                checked += 1
+    assert checked >= 8
