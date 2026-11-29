@@ -144,6 +144,11 @@ class _Stat(ctk.CTkLabel):
 
 
 class App(ctk.CTk):
+    # Only the visible page is built at startup; the rest follow one by one once the window is up.
+    LAZY_PAGES = True          # tests turn this off to get every page right away
+    IDLE_BUILD_DELAY = 250     # ms before the first background page (lets the window paint first)
+    IDLE_BUILD_GAP = 40        # ms between background pages (keeps clicks responsive)
+
     def __init__(self, dry_run: bool = False):
         super().__init__()
         _resolve_fonts()
@@ -164,6 +169,7 @@ class App(ctk.CTk):
         self.logs: list[ctk.CTkTextbox] = []
         self.nav: dict[str, tuple] = {}
         self.frames: dict[str, ctk.CTkFrame] = {}
+        self._idle_job = None
         self._ui_queue: "queue.Queue[Callable[[], None]]" = queue.Queue()
         self.fonts = {
             "head": tkfont.Font(family=FONT_DISPLAY, size=11, weight="bold"),
@@ -197,6 +203,7 @@ class App(ctk.CTk):
         # Tab navigation skips hidden tab pages (pages stay mapped to avoid flicker)
         self.bind_all("<<NextWindow>>", lambda e: self._focus_step(e, True))
         self.bind_all("<<PrevWindow>>", lambda e: self._focus_step(e, False))
+        self._schedule_idle_build(self.IDLE_BUILD_DELAY)
         self.after(50, self._drain_ui_queue)
         self.after(1500, self._maybe_probe_glass)  # first run only: is the glass effect too slow here?
         if self.settings["auto_optimize"]:
@@ -491,17 +498,45 @@ class App(ctk.CTk):
                     "Settings": self._page_settings}
         for mod in page_mods.MODULES:
             builders[mod.NAME] = lambda fr, m=mod: m.build(self, fr)
+        self._builders = builders
+        self._built: set[str] = set()
+        self._nav_painted: dict[str, tuple] = {}
         for name in TAB_NAMES:
             f = ctk.CTkFrame(self.content, fg_color="transparent")
             f.grid_columnconfigure(0, weight=1)
             self.frames[name] = f
-            builders[name](f)
+        if not self.LAZY_PAGES:
+            for name in TAB_NAMES:
+                self._build_page(name)
         self._set_status(t("Ready"))
+
+    def _build_page(self, name: str) -> None:
+        """Creates a page's widgets; does nothing if the page already exists."""
+        if name in self._built:
+            return
+        self._built.add(name)
+        self._builders[name](self.frames[name])
+
+    def _schedule_idle_build(self, delay: int) -> None:
+        if self._idle_job is None and len(self._built) < len(TAB_NAMES):
+            self._idle_job = self.after(delay, self._idle_build)
+
+    def _idle_build(self) -> None:
+        """Builds one pending page, then yields to the event loop."""
+        self._idle_job = None
+        name = next((n for n in TAB_NAMES if n not in self._built), None)
+        if name is None:
+            return
+        try:
+            self._build_page(name)
+        finally:
+            self._schedule_idle_build(self.IDLE_BUILD_GAP)
 
     def switch_tab(self, name: str):
         self.active_tab = name
+        self._build_page(name)
         f = self.frames[name]
-        # A page is mapped on its first visit (fast startup) and never hidden again: the selected one is raised.
+        # A page is mapped on its first visit and stays mapped (until a theme change): the selected one is raised.
         # Since nothing is hidden/shown, the content area is never empty (no blinking while glass is on).
         if not f.grid_info():
             f.grid(row=0, column=0, sticky="nsew")
@@ -554,6 +589,10 @@ class App(ctk.CTk):
         p = self.pal
         for n, (row, ic, tx) in self.nav.items():
             on = n == self.active_tab
+            look = (on, p["accent"], p["subtext"], p["text"])
+            if self._nav_painted.get(n) == look:    # redrawing all 13 rows made every tab switch slow
+                continue
+            self._nav_painted[n] = look
             row.configure(fg_color=p["accent"] if on else "transparent")
             ic.configure(text_color="#ffffff" if on else p["subtext"])
             tx.configure(text_color="#ffffff" if on else p["text"], font=(FONT_TEXT, 13, "bold" if on else "normal"))
@@ -596,6 +635,10 @@ class App(ctk.CTk):
         self.glass_mode = use_glass
         p = self.pal
         if not initial:
+            # background pages are unmapped so they aren't redrawn now; switch_tab maps them again
+            for tab, frame in self.frames.items():
+                if tab != self.active_tab:
+                    frame.grid_remove()
             ctk.set_appearance_mode(p["mode"])
             self._paint_bg(p["bg"])
             alive = []
@@ -2017,6 +2060,9 @@ class App(ctk.CTk):
 
     def _maybe_probe_glass(self) -> None:
         """Runs once, only when glass is really on and the user has not chosen it themselves."""
+        if self.GLASS_PROBE_ENABLED and self._idle_job is not None:
+            self.after(500, self._maybe_probe_glass)    # pages still being built would count as lag
+            return
         if (not self.GLASS_PROBE_ENABLED or not self.glass_mode or not self.glass_on
                 or self.settings.get("glass_auto_checked") or self.settings.get("glass_user_set")):
             return
@@ -2166,12 +2212,20 @@ class App(ctk.CTk):
             except Exception:
                 pass
             self._pulse_job = None
+        if self._idle_job is not None:
+            self.after_cancel(self._idle_job)
+            self._idle_job = None
+        # theme changes look these up: they must not point at destroyed widgets while pages are pending
+        for attr in ("_theme_cards", "theme_list", "clean_total", "speed_score", "upd_count", "diff_count",
+                     "db_btn_apply"):
+            self.__dict__.pop(attr, None)
         for child in list(self.winfo_children()):
             child.destroy()
         self.themed, self.lists, self.logs, self.nav, self.frames = [], [], [], {}, {}
         self._build_shell()
         self.apply_theme(self.theme_name, initial=True)
         self.switch_tab(tab if tab in TAB_NAMES else TAB_NAMES[0])
+        self._schedule_idle_build(self.IDLE_BUILD_DELAY)
         self.update_idletasks()
 
     def _save_value(self, key, value):
@@ -2244,6 +2298,8 @@ class App(ctk.CTk):
             self.destroy()
 
     def _startup_auto(self):
+        self._build_page("Settings")    # the log and the switch live there
+
         def work():
             res = optimizer.auto_optimize(self.settings, log=self.set_out)
             if res.conflicts:

@@ -1,6 +1,6 @@
 # mrd cleaner — Technical Documentation
 
-> Version 0.9.6 · Python 3.12+ · Windows 10/11 · GPL-3.0
+> Version 0.9.7 · Python 3.12+ · Windows 10/11 · GPL-3.0
 > Win11Debloat integration: [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT)
 
 This document explains **how the project works**, **how it protects system files** and **how it is tested**. For a user-facing introduction see [README.md](README.md).
@@ -245,6 +245,7 @@ A single difference fails the test. Note: the `System32\config\SYSTEM` and `SOFT
 | `test_dashboard.py` | sysinfo readers (CPU deltas, uptime, Run keys), gauges, tiles, the 2 s loop starting/stopping, language rebuild, hooks from the other pages |
 | `test_i18n.py`, `test_pages_i18n.py` | `t()` fallback and placeholders, live language switch, every page text translated into all 11 languages |
 | `test_github_themes.py`, `test_icons.py` | GitHub themes; icon extraction and PNG/alpha helpers |
+| `test_ui_lazy.py` | Lazy page building: on demand, idle completion, theme and language changes with pages still pending |
 | `test_gui.py` | All tabs/themes, list interaction with real click events, radio group exclusivity, app search, scrolling to a category, the auto switch staying off on conflict, plain upper-case list headers |
 | `test_guard.py` | The test safety net itself |
 | `test_zz_final_system_integrity.py` | **Final test:** the system didn't change |
@@ -269,6 +270,7 @@ Nuitka `--onefile` produces `derlenmis_program\main.exe`. `vendor/` and `appicon
 - **Fonts:** Windows 11's *Segoe UI Variable* family (Display for headings, Text for body), *Cascadia Mono* for logs. Falls back to Segoe UI / Consolas. The window opens DPI-aware (no blurry text).
 - **Scrolling:** customtkinter's scrollable frame creates a separate native window for every row; with hundreds of rows, text slides and overlaps while scrolling. So all long lists (`widgets.CanvasList`) are **drawn on a single tk.Canvas**: checkboxes, radios, switches and "Apply" buttons are canvas items. Scrolling is a single paint, and text stays sharp in every frame.
 - **Glass effect (`glass.py`):** on Windows 11 22H2+, in dark themes. The whole window uses the DWM acrylic accent (`SetWindowCompositionAttribute`, `ACCENT_ENABLE_ACRYLICBLURBEHIND`) tinted with the theme's background color, macOS-vibrancy style. DWM composites Tk's GDI pixels additively over the blur, so the window ground is pure black (clear glass) and `gui.glass_palette()` dims the surface colors: cards and the sidebar show up as lighter translucent layers while text stays crisp. Nothing is click-through. The title bar can't be glass (an extended frame turns the accent black), so it gets a matching solid tint. It can be turned off on the Theme page; light themes and older Windows use a solid color.
+- **Speed:** only the visible page is built at startup; the others are built one at a time once the window is up (`App._idle_build`), or on first visit. A tab switch repaints only the two sidebar rows that changed, and a theme change unmaps the background pages so they are not redrawn.
 - **Pages (`mrdcln/pages`):** the newer tabs are one module each. A page module exposes `NAME` (English tab name, marked with `N_()`), `GLYPH`, `build(app, frame)` and `STRINGS` (its own translations, `{english: {code: text}}`). `pages/__init__.py` decides where each tab sits in the sidebar. A broken page module is skipped instead of stopping the app.
 - **Dashboard (`pages/dashboard.py`):** read-only. Gauges (RAM via `GlobalMemoryStatusEx`, CPU load from `GetSystemTimes` deltas, system drive via `shutil.disk_usage`) refresh every 2 s **only while the Dashboard is the active tab**; the loop ends by itself on another tab, when the window is destroyed or when the UI is rebuilt. Tiles show what other pages remembered in `settings.json` (`last_clean`, `last_speed`, `last_update_check`; a dry-run cleanup is not recorded) plus the number of HKCU/HKLM `Run` entries. Tiles and quick actions only switch tabs.
 - **Sidebar:** 13 tabs in compact rows; checked at the minimum window size (1020x700) in all 12 languages so no label is clipped and the status block always stays visible.

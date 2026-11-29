@@ -257,3 +257,11 @@ def fake_commands(system_guard):
 
     system_guard.fake_runner = runner
     return table
+
+
+@pytest.fixture(autouse=True)
+def eager_pages(monkeypatch):
+    """GUI tests reach into any page right away; the lazy startup is covered by test_ui_lazy.py."""
+    from mrdcln import gui
+
+    monkeypatch.setattr(gui.App, "LAZY_PAGES", False)
