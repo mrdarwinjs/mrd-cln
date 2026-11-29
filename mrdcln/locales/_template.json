@@ -243,6 +243,7 @@
  "The check couldn't be completed.",
  "The following will be applied:\n{lines}{rp}{warn}\n\nContinue?",
  "The improvements that will make the biggest difference.",
+ "The interface language changes right away.",
  "The interface language is applied after the app is restarted.",
  "The Recycle Bin will be emptied permanently. Are you sure?",
  "The version change is shown on the right.",

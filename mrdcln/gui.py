@@ -2121,8 +2121,8 @@ class App(ctk.CTk):
                                      width=44, height=44, corner_radius=10)
         self.lang_icon.grid(row=0, column=0, rowspan=2, padx=(18, 12), pady=12, sticky="w")
         self.label(card, t("Language"), size=15, weight="bold").grid(row=0, column=1, sticky="sw", pady=(12, 0))
-        self.lang_hint = self._auto_wrap(self.label(card, t("The interface language is applied after the app is "
-                                                           "restarted."), role="sub", size=12, wraplength=480))
+        self.lang_hint = self._auto_wrap(self.label(card, t("The interface language changes right away."),
+                                                    role="sub", size=12, wraplength=480))
         self.lang_hint.grid(row=1, column=1, sticky="new", pady=(0, 12))
         self.lang_names = {code: i18n.lang_name(code) for code, _, _ in i18n.LANGS}      # Turkish first
         self.lang_menu = self.styled(ctk.CTkOptionMenu, card, "option", values=list(self.lang_names.values()),
@@ -2134,8 +2134,35 @@ class App(ctk.CTk):
 
     def _on_language(self, label: str) -> None:
         code = next((c for c, n in self.lang_names.items() if n == label), i18n.DEFAULT)
+        if code == i18n.current():
+            return
         self.settings["language"] = code
-        self.lang_hint.configure(text=t("The interface language is applied after the app is restarted."))
+        if self.busy:       # a task is running: its widgets can't be rebuilt now
+            self.lang_hint.configure(text=t("The interface language is applied after the app is restarted."))
+            return
+        # not inside the menu's own callback: the menu is destroyed by the rebuild
+        self.after(30, self._rebuild_ui, code)
+
+    def _rebuild_ui(self, code: str, tab: Optional[str] = None) -> None:
+        """Switches the interface language right away: rebuilds the sidebar and every page in the new language."""
+        if self.busy:
+            return
+        tab = tab or self.active_tab
+        i18n.set_language(code)
+        self._ui_lang = code
+        if self._pulse_job:
+            try:
+                self.after_cancel(self._pulse_job)
+            except Exception:
+                pass
+            self._pulse_job = None
+        for child in list(self.winfo_children()):
+            child.destroy()
+        self.themed, self.lists, self.logs, self.nav, self.frames = [], [], [], {}, {}
+        self._build_shell()
+        self.apply_theme(self.theme_name, initial=True)
+        self.switch_tab(tab if tab in TAB_NAMES else TAB_NAMES[0])
+        self.update_idletasks()
 
     def _save_value(self, key, value):
         self.settings[key] = value

@@ -330,4 +330,5 @@ STRINGS = {
     '⟳ installing…': '⟳ установка…',
     '⟳ running…': '⟳ выполняется…',
     '⟳ starting…{known}': '⟳ запуск…{known}',
+    'The interface language changes right away.': 'Язык интерфейса меняется сразу.',
 }

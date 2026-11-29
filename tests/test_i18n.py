@@ -172,3 +172,43 @@ def test_default_english_texts_are_unchanged(make_app):
 def test_placeholder_may_be_called_text():
     """The first parameter is positional-only, so {text} (and {self}-like names) work as placeholders."""
     assert i18n.t("Updating: {text}", text="Git") == "Updating: Git"
+
+
+def _spin(app, ms=400):
+    import time
+    end = time.monotonic() + ms / 1000
+    while time.monotonic() < end:
+        app.update()
+        time.sleep(0.01)
+
+
+def test_language_switches_live_without_restart_and_keeps_the_tab(make_app, monkeypatch):
+    _fake_catalog(monkeypatch, {"tr": {"Settings": "Ayarlar", "Cleanup": "Temizlik", "Scan": "Tara"},
+                                "de": {"Settings": "Einstellungen", "Cleanup": "Bereinigung", "Scan": "Scannen"}})
+    app = make_app()
+    app.switch_tab("Settings")
+    app.update()
+    app._on_language(app.lang_names["tr"])
+    _spin(app)
+    assert i18n.current() == "tr" and app.active_tab == "Settings"        # same page stays open
+    assert app.nav["Settings"][2].cget("text") == "Ayarlar" and app.clean_btn_scan.cget("text") == "Tara"
+    assert app.lang_menu.get().startswith("Türkçe")
+    app._on_language(app.lang_names["de"])                               # and again, from the rebuilt page
+    _spin(app)
+    assert app.nav["Cleanup"][2].cget("text") == "Bereinigung" and app.clean_btn_scan.cget("text") == "Scannen"
+    app._on_language(app.lang_names["en"])
+    _spin(app)
+    assert app.nav["Settings"][2].cget("text") == "Settings"
+    assert app.settings["language"] == "en"
+
+
+def test_language_switch_waits_while_a_task_runs(make_app, monkeypatch):
+    _fake_catalog(monkeypatch, {"tr": {"Settings": "Ayarlar"}})
+    app = make_app()
+    app.switch_tab("Settings")
+    app.busy = True
+    app._on_language(app.lang_names["tr"])
+    _spin(app, 200)
+    app.busy = False
+    assert app.settings["language"] == "tr"                              # saved for the next start
+    assert i18n.current() == "en" and app.nav["Settings"][2].cget("text") == "Settings"   # UI untouched

@@ -330,4 +330,5 @@ STRINGS = {
     "⟳ installing…": "⟳ 설치하는 중…",
     "⟳ running…": "⟳ 실행하는 중…",
     "⟳ starting…{known}": "⟳ 시작하는 중…{known}",
+    'The interface language changes right away.': '인터페이스 언어가 즉시 바뀝니다.',
 }

@@ -330,4 +330,5 @@ STRINGS = {
     "⟳ installing…": "⟳ インストール中…",
     "⟳ running…": "⟳ 実行中…",
     "⟳ starting…{known}": "⟳ 開始中…{known}",
+    'The interface language changes right away.': '表示言語はすぐに切り替わります。',
 }

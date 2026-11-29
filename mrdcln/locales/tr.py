@@ -329,4 +329,5 @@ STRINGS = {
     '⟳ installing…': '⟳ kuruluyor…',
     '⟳ running…': '⟳ çalışıyor…',
     '⟳ starting…{known}': '⟳ başlıyor…{known}',
+    'The interface language changes right away.': 'Arayüz dili hemen değişir.',
 }
