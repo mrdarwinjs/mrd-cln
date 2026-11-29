@@ -1,6 +1,6 @@
 # mrd cleaner — Technical Documentation
 
-> Version 0.9.0 · Python 3.12+ · Windows 10/11 · GPL-3.0
+> Version 0.9.3 · Python 3.12+ · Windows 10/11 · GPL-3.0
 > Win11Debloat integration: [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT)
 
 This document explains **how the project works**, **how it protects system files** and **how it is tested**. For a user-facing introduction see [README.md](README.md).
