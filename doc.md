@@ -31,10 +31,14 @@ Run modes:
 
 ```bash
 python main.py             # GUI (default)
-python main.py --cli       # command-line menu
+python main.py --cli       # command-line interface (see below)
 python main.py --auto      # automatic speed-up without a GUI (called by Task Scheduler)
 python main.py --dry-run   # dry run: no files deleted, no settings changed
 ```
+
+### Command line (`mrdcln/cli.py`)
+
+Text menus (English) for everything the window does except themes and language: Dashboard, Cleanup, Speed up, Startup apps, Disk usage, Win11Debloat, Services, Repair, Restore points, App updates, Difference and Settings. It calls the same backend modules as the GUI, so the safety rules are the same. Anything that changes the system says what it will do and asks first; `--dry-run` applies to that run only and is never saved. Ctrl+C goes back one menu (it is ignored while repair, Debloat or an update is running). The EXE always opens its own console window for it, unless input and output are redirected.
 
 ---
 
@@ -65,6 +69,7 @@ mrd-cln/
 │   ├── settings.py             Persistent settings
 │   ├── system.py               Single process launch point (no shell, empty stdin)
 │   ├── paths.py                App/data folders
+│   ├── cli.py                  Command-line interface
 │   ├── fonts.py                Loads the bundled font
 │   ├── gui.py                  customtkinter GUI (sidebar + pages)
 │   ├── widgets.py              CanvasList: a smooth-scrolling list drawn on a single canvas
@@ -250,6 +255,7 @@ A single difference fails the test. Note: the `System32\config\SYSTEM` and `SOFT
 | `test_github_themes.py`, `test_icons.py` | GitHub themes; icon extraction and PNG/alpha helpers |
 | `test_ui_lazy.py` | Lazy page building: on demand, idle completion, theme and language changes with pages still pending |
 | `test_ui_fonts.py` | Bundled font per language, font and icon files, builder embeds them |
+| `test_cli.py` | Command-line menus with scripted input: confirmations, dry run, administrator checks, only the chosen items are applied |
 | `test_gui.py` | All tabs/themes, list interaction with real click events, radio group exclusivity, app search, scrolling to a category, the auto switch staying off on conflict, plain upper-case list headers |
 | `test_guard.py` | The test safety net itself |
 | `test_zz_final_system_integrity.py` | **Final test:** the system didn't change |

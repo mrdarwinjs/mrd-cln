@@ -231,6 +231,12 @@ def suggest(s: Snapshot) -> list[Suggestion]:
     return sorted(out, key=lambda x: order.get(x.impact, 3))
 
 
+def score(suggestions: list) -> int:
+    """Simple system score: drops from 100 by impact (High 25, Medium 10, Low 4)."""
+    cost = {"High": 25, "Medium": 10, "Low": 4}
+    return max(0, 100 - sum(cost.get(s.impact, 0) for s in suggestions if s.action))
+
+
 # --------------------------------------------------------------------------- #
 # Applying
 # --------------------------------------------------------------------------- #

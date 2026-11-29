@@ -31,7 +31,7 @@ git clone https://github.com/mrdarwinjs/mrd-cln.git
 cd mrd-cln
 pip install -r requirements.txt
 python main.py              # GUI
-python main.py --cli        # command line
+python main.py --cli        # command line, same features as the window
 python main.py --dry-run    # dry run, nothing gets changed
 ```
 

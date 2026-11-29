@@ -958,9 +958,7 @@ class App(ctk.CTk):
 
     @staticmethod
     def speed_score_of(suggs) -> int:
-        """Simple system score: drops from 100 by impact (High 25, Medium 10, Low 4)."""
-        cost = {"High": 25, "Medium": 10, "Low": 4}
-        return max(0, 100 - sum(cost.get(s.impact, 0) for s in suggs if s.action))
+        return optimizer.score(suggs)
 
     def _speed_tile(self, key: str, value: str, caption: Optional[str] = None, bad: bool = False) -> None:
         val, cap = self.speed_tiles[key]

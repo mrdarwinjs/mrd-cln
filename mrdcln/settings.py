@@ -36,6 +36,7 @@ class Settings:
     def __init__(self, path: Optional[Path] = None):
         self.path = Path(path) if path else paths.data_dir() / "settings.json"
         self.data: dict[str, Any] = dict(DEFAULTS)
+        self.session: dict[str, Any] = {}      # overrides for this run (--dry-run), never saved
         self.load()
 
     def load(self) -> None:
@@ -65,13 +66,14 @@ class Settings:
         os.replace(tmp, self.path)
 
     def __getitem__(self, key: str) -> Any:
-        return self.data[key]
+        return self.session[key] if key in self.session else self.data[key]
 
     def __setitem__(self, key: str, value: Any) -> None:
         if key not in DEFAULTS:
             raise KeyError(key)
+        self.session.pop(key, None)            # an explicit choice replaces the override
         self.data[key] = value
         self.save()
 
     def get(self, key: str, default: Any = None) -> Any:
-        return self.data.get(key, default)
+        return self.session[key] if key in self.session else self.data.get(key, default)
