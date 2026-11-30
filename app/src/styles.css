@@ -1,0 +1,97 @@
+@font-face { font-family: Figtree; font-weight: 400; src: url("../../fonts/Figtree-Regular.ttf"); }
+@font-face { font-family: Figtree; font-weight: 700; src: url("../../fonts/Figtree-Bold.ttf"); }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 Figtree, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+h1 { margin: 0; font-size: 24px; }
+h2 { margin: 0; font-size: 16px; }
+h3 { margin: 0; font-size: 12px; text-transform: uppercase; color: var(--accent-text); }
+p { margin: 2px 0 0; }
+.sub, .note.muted { color: var(--subtext); font-size: 12.5px; }
+.icon { font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; }
+.grow { flex: 1; min-width: 0; }
+
+button, select, input { font: inherit; color: inherit; }
+button { border: 0; border-radius: 8px; cursor: pointer; padding: 8px 16px; font-weight: 700; background: var(--accent); color: #fff; }
+button.secondary { background: var(--card2); color: var(--text); }
+button.ghost { background: transparent; color: var(--accent-text); padding: 4px 8px; }
+button.small { padding: 5px 14px; font-size: 13px; }
+button:hover:not(:disabled) { filter: brightness(1.12); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+select, input[type="text"], input[type="search"] { background: var(--card2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 17px; height: 17px; flex: none; margin: 0; }
+
+aside { width: 214px; flex: none; display: flex; flex-direction: column; padding: 14px 10px; gap: 1px; }
+.logo { font-size: 21px; font-weight: 700; color: var(--accent-text); padding: 0 10px; }
+.version { padding: 0 10px 10px; }
+button.nav { display: flex; align-items: center; gap: 12px; text-align: left; background: transparent; color: var(--text); font-weight: 400; padding: 6px 12px; }
+button.nav .icon { color: var(--subtext); width: 20px; font-size: 15px; }
+button.nav.on { background: var(--accent); color: #fff; font-weight: 700; }
+button.nav.on .icon { color: #fff; }
+.foot { margin-top: auto; padding: 0 10px; }
+.status:not(.sub)::first-letter { color: var(--good); }
+.status.busy:not(.sub)::first-letter { color: var(--accent); }
+.foot a { color: var(--accent-text); cursor: pointer; font-weight: 700; }
+.dry { display: block; margin-top: 6px; background: var(--warn); color: var(--card); border-radius: 6px; padding: 2px 8px; font-weight: 700; font-size: 11px; text-align: center; }
+
+main { flex: 1; min-width: 0; padding: 10px 10px 10px 0; display: flex; }
+.page { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; }
+.card { background: var(--card); border-radius: 10px; }
+.head { display: flex; align-items: center; gap: 14px; padding: 14px 18px; }
+.tile { width: 48px; height: 48px; border-radius: 10px; background: var(--card2); color: var(--accent-text); display: grid; place-items: center; font-size: 20px; flex: none; }
+.summary { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 18px; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.big { font-size: 32px; font-weight: 700; color: var(--accent-text); }
+.big:empty { display: none; }
+.mid { font-size: 18px; font-weight: 700; }
+.warn, .row.warn .right { color: var(--warn); }
+.good, .row.good .right { color: var(--good); }
+progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar input[type="search"] { flex: 1; min-width: 160px; }
+.check { display: flex; gap: 8px; align-items: center; }
+
+.list { flex: 1; min-height: 160px; overflow: auto; padding: 6px 8px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; content-visibility: auto; contain-intrinsic-size: auto 52px; }
+label.row { cursor: pointer; }
+label.row:hover { background: var(--card2); }
+.row.muted .grow > :first-child { color: var(--subtext); }
+.row.warn .grow > :first-child { color: var(--warn); }
+.row.clip .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { overflow-wrap: anywhere; }
+.row meter { width: 220px; max-width: 100%; height: 8px; }
+.row.choice { padding-left: 39px; }
+.right { font-size: 12.5px; font-weight: 700; color: var(--subtext); white-space: nowrap; }
+.appicon { width: 24px; height: 24px; flex: none; }
+.appicon.letter { border-radius: 6px; background: var(--card2); display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--subtext); }
+.section { padding: 14px 10px 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.note { padding: 8px 10px; margin: 0; }
+
+.logcard { padding: 8px 12px; display: flex; flex-direction: column; flex: none; height: 150px; }
+.logtop { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--subtext); }
+.log { flex: 1; margin: 4px 0 0; overflow: auto; background: var(--card2); border-radius: 6px; padding: 6px 8px; font: 12px "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; user-select: text; }
+
+.grid { display: grid; gap: 10px; }
+.grid.three { grid-template-columns: repeat(3, 1fr); }
+.grid.four { grid-template-columns: repeat(4, 1fr); }
+.tilebox { padding: 14px 16px; text-align: left; color: var(--text); font-weight: 400; display: flex; flex-direction: column; gap: 6px; }
+.tilebox meter { width: 100%; }
+button.themecard { padding: 12px; color: var(--text); display: flex; flex-direction: column; gap: 6px; border: 2px solid transparent; font-weight: 400; text-align: left; }
+button.themecard.on { border-color: var(--accent); }
+.swatch { height: 70px; border-radius: 8px; border: 1px solid; display: flex; gap: 6px; padding: 8px; }
+.swatch i { flex: 3; border-radius: 6px; }
+.swatch i + i { flex: 1; }
+
+dialog { border: 1px solid var(--border); color: var(--text); padding: 20px; max-width: 520px; max-height: 80vh; overflow: auto; white-space: pre-line; }
+dialog::backdrop { background: rgb(0 0 0 / .55); }
+dialog .buttons { justify-content: flex-end; margin-top: 16px; }

@@ -330,4 +330,11 @@ STRINGS = {
     '⟳ running…': '⟳ ejecutando…',
     '⟳ starting…{known}': '⟳ iniciando…{known}',
     'The interface language changes right away.': 'El idioma de la interfaz cambia al instante.',
+    'Yes': 'Sí',
+    'No': 'No',
+    'Continue?': '¿Continuar?',
+    'Close anyway?': '¿Cerrar de todos modos?',
+    'Search…': 'Buscar…',
+    'Recommended': 'Recomendado',
+    'Performance': 'Rendimiento',
 }

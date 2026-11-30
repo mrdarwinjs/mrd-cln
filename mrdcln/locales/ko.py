@@ -331,4 +331,11 @@ STRINGS = {
     "⟳ running…": "⟳ 실행하는 중…",
     "⟳ starting…{known}": "⟳ 시작하는 중…{known}",
     'The interface language changes right away.': '인터페이스 언어가 즉시 바뀝니다.',
+    'Yes': '예',
+    'No': '아니요',
+    'Continue?': '계속할까요?',
+    'Close anyway?': '그래도 닫을까요?',
+    'Search…': '검색…',
+    'Recommended': '권장',
+    'Performance': '성능',
 }

@@ -5,6 +5,7 @@
     python builder.py --no-venv  # use the current Python instead of .venv
     python builder.py --verbose  # stream command output live (old look)
     python builder.py --no-cache # keep no cache (deletes the Nuitka build folder at the end)
+    python builder.py --app      # the Tauri window + compiled backend as one installer
 
 The first build takes a few minutes; later builds reuse the
 derlenmis_program/main.build cache and are much faster.
@@ -27,6 +28,13 @@ EXE_NAME = "main.exe"
 LOG_FILE = os.path.join(DIST_DIR, "build.log")
 BUILD_CACHE = os.path.join(DIST_DIR, "main.build")
 NUITKA_REQ = "nuitka>=4.3,<5"
+# --app: the Tauri window (app/) and its Python backend
+APP_DIR = os.path.join(ROOT, "app")
+BACKEND_NAME = "mrd-cln-backend.exe"
+BACKEND_BUILD = os.path.join(DIST_DIR, "backend_build")
+BACKEND_DIST = os.path.join(BACKEND_BUILD, "bridge_main.dist")
+BACKEND_TARGET = os.path.join(APP_DIR, "src-tauri", "backend")        # bundled by tauri.bundle.conf.json
+INSTALLER_DIR = os.path.join(APP_DIR, "src-tauri", "target", "release", "bundle", "nsis")
 # customtkinter imports PIL optionally; the app does not use CTkImage.
 NOFOLLOW = ["PIL"]
 
@@ -136,7 +144,7 @@ class Builder:
     def _prefix(self) -> str:
         return dim(f"[{self.index}/{self.total}]")
 
-    def run(self, title: str, cmd: list, summarize=None, stages=None) -> list:
+    def run(self, title: str, cmd: list, summarize=None, stages=None, cwd=ROOT) -> list:
         """Runs the command, showing a single live line. Raises StepFailed on failure."""
         self.index += 1
         self.log.write(f"\n===== [{self.index}/{self.total}] {title}\n> {' '.join(cmd)}\n")
@@ -146,7 +154,7 @@ class Builder:
         t0 = time.monotonic()
 
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                text=True, encoding="utf-8", errors="replace", cwd=ROOT,
+                                text=True, encoding="utf-8", errors="replace", cwd=cwd,
                                 env={**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"})
 
         def reader():
@@ -249,7 +257,7 @@ def nuitka_cmd(keep_cache: bool = True) -> list:
         "--lto=no",                       # makes the link stage much faster
         *(f"--nofollow-import-to={m}" for m in NOFOLLOW),
         "--include-package=mrdcln",
-        "--include-data-dir=vendor=vendor",
+        "--include-raw-dir=vendor=vendor",       # data-dir would drop .bin files (start2.bin)
         "--include-data-dir=appicon=appicon",
         "--include-data-dir=fonts=fonts",
         f"--output-dir={DIST_DIR}", "--assume-yes-for-downloads",   # main.build stays as a cache
@@ -269,6 +277,92 @@ def read_version() -> str:
         return m.group(1) if m else "?"
     except OSError:
         return "?"
+
+
+# --------------------------------------------------------------------------- #
+# Tauri app: compiled backend + installer
+# --------------------------------------------------------------------------- #
+def backend_cmd() -> list:
+    return [
+        sys.executable, "-m", "nuitka", "--standalone",
+        "--windows-console-mode=disable",        # talks over pipes; the sign-in task shows no window
+        "--enable-plugin=tk-inter",              # the page translations live next to customtkinter widgets
+        "--lto=no",
+        *(f"--nofollow-import-to={m}" for m in NOFOLLOW),
+        "--include-package=mrdcln",
+        "--include-raw-dir=vendor=vendor",       # data-dir would drop .bin files (start2.bin)
+        f"--output-filename={BACKEND_NAME}",
+        f"--output-dir={BACKEND_BUILD}", "--assume-yes-for-downloads",
+        "bridge_main.py",
+    ]
+
+
+def copy_backend() -> None:
+    """Replaces app/src-tauri/backend with the freshly compiled folder."""
+    if os.path.basename(BACKEND_TARGET) != "backend":
+        raise RuntimeError(f"Unexpected target folder: {BACKEND_TARGET}")
+    if os.path.isdir(BACKEND_TARGET):
+        # safety-reviewed: only our own generated build folder (app/src-tauri/backend)
+        shutil.rmtree(BACKEND_TARGET)
+    shutil.copytree(BACKEND_DIST, BACKEND_TARGET)
+
+
+def folder_size(path: str) -> int:
+    return sum(os.path.getsize(os.path.join(d, f)) for d, _, files in os.walk(path) for f in files)
+
+
+def installers() -> list:
+    if not os.path.isdir(INSTALLER_DIR):
+        return []
+    found = [os.path.join(INSTALLER_DIR, f) for f in os.listdir(INSTALLER_DIR) if f.endswith("-setup.exe")]
+    return sorted(found, key=os.path.getmtime)
+
+
+def build_app(skip_tests=False, verbose=False) -> int:
+    banner(read_version())
+    cargo_bin = os.path.join(os.path.expanduser("~"), ".cargo", "bin")
+    if not shutil.which("cargo") and os.path.isdir(cargo_bin):
+        os.environ["PATH"] += os.pathsep + cargo_bin
+    npm, npx = shutil.which("npm"), shutil.which("npx")
+    missing = [n for n, found in (("cargo", shutil.which("cargo")), ("npm", npm), ("npx", npx)) if not found]
+    if missing:
+        print(f"  {FAIL} Not found: {', '.join(missing)}. Install Rust (rustup) and Node.js first.\n")
+        return 1
+
+    b = Builder(total=7, verbose=verbose)
+    try:
+        b.run("Dependencies", [sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                                "-r", "requirements.txt", NUITKA_REQ])
+        if skip_tests:
+            b.skip("Safety tests", "skipped with --no-test")
+        else:
+            b.run("Safety tests", [sys.executable, "-m", "pytest", "-q", "--color=no"], summarize=sum_pytest)
+        b.run("Win11Debloat verification", [sys.executable, os.path.join("tools", "vendor_manifest.py"), "check"],
+              summarize=sum_vendor)
+        b.run("Backend build", backend_cmd(), stages=NUITKA_STAGES)
+        copy_backend()
+        b.run("Backend check", [sys.executable, os.path.join("tools", "check_backend.py"), BACKEND_TARGET],
+              summarize=lambda _: dim(fmt_size(folder_size(BACKEND_TARGET))))
+        b.run("Window dependencies", [npm, "install", "--no-audit", "--no-fund"], cwd=APP_DIR)
+        b.run("Installer", [npx, "tauri", "build", "--config", "src-tauri/tauri.bundle.conf.json"], cwd=APP_DIR,
+              summarize=lambda _: dim(fmt_size(os.path.getsize(installers()[-1]))) if installers() else "")
+    except StepFailed as exc:
+        print()
+        print(f"  {FAIL} {bold(red(str(exc) + ' failed'))}, build stopped.")
+        print(f"    {dim('Full output:')} {os.path.abspath(LOG_FILE)}")
+        return 1
+    except KeyboardInterrupt:
+        print(f"\n  {WARN} Cancelled by user.\n")
+        return 130
+    finally:
+        b.close()
+
+    print()
+    print(f"  {bold(green('Build complete'))}  {dim('·')} {fmt_time(time.monotonic() - b.started)}")
+    for path in installers()[-1:]:
+        print(f"    {dim('Installer:')} {bold(path)}")
+    print()
+    return 0
 
 
 # --------------------------------------------------------------------------- #
@@ -327,11 +421,13 @@ if __name__ == "__main__":
     if {"-h", "--help"} & set(sys.argv):
         print(__doc__.strip())
         sys.exit(0)
-    unknown = [a for a in sys.argv[1:] if a not in ("--no-test", "--no-venv", "--verbose", "--no-cache")]
+    unknown = [a for a in sys.argv[1:] if a not in ("--no-test", "--no-venv", "--verbose", "--no-cache", "--app")]
     if unknown:
         print(f"Unknown option: {' '.join(unknown)}\n\n{__doc__.strip()}")
         sys.exit(2)
     if "--no-venv" not in sys.argv:
         _reexec_in_venv()
+    if "--app" in sys.argv:
+        sys.exit(build_app(skip_tests="--no-test" in sys.argv, verbose="--verbose" in sys.argv))
     sys.exit(build(skip_tests="--no-test" in sys.argv, verbose="--verbose" in sys.argv,
                    keep_cache="--no-cache" not in sys.argv))

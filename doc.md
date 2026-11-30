@@ -1,6 +1,6 @@
 # mrd cleaner — Technical Documentation
 
-> Version 0.9.9 · Python 3.12+ · Windows 10/11 · GPL-3.0
+> Version 1.0.0 · Python 3.12+ · Windows 10/11 · GPL-3.0
 > Win11Debloat integration: [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT)
 
 This document explains **how the project works**, **how it protects system files** and **how it is tested**. For a user-facing introduction see [README.md](README.md).
@@ -40,6 +40,20 @@ python main.py --dry-run   # dry run: no files deleted, no settings changed
 
 Text menus (English) for everything the window does except themes and language: Dashboard, Cleanup, Speed up, Startup apps, Disk usage, Win11Debloat, Services, Repair, Restore points, App updates, Difference and Settings. It calls the same backend modules as the GUI, so the safety rules are the same. Anything that changes the system says what it will do and asks first; `--dry-run` applies to that run only and is never saved. Ctrl+C goes back one menu (it is ignored while repair, Debloat or an update is running). The EXE always opens its own console window for it, unless input and output are redirected.
 
+### Tauri window (`app/`)
+
+```
+app/src (TypeScript)  --invoke-->  app/src-tauri/src/main.rs  --JSON lines-->  mrdcln/bridge.py
+```
+
+- `main.rs` only starts the backend, writes one JSON request per line to its stdin and forwards every line it prints to the window. It also relaunches the app as administrator.
+- `mrdcln/bridge.py` has a fixed list of methods. Parameters are checked against what the backend knows (cleanup target ids, offered setting values, apps from the last update check). Changing methods run one at a time and check administrator rights and dry run. Closing the window never cuts a running repair or removal in half.
+- Confirmations are shown by the window; text from the system (app names, paths) is always inserted as text, never as HTML, and the content security policy only allows local files.
+- A release build runs only the packaged backend (`backend/mrd-cln-backend.exe` next to the app, installed per machine). Only development builds run `python bridge_main.py`.
+- `python builder.py --app` builds the backend with Nuitka, checks it, and builds the NSIS installer. The sign-in task of the installed app runs `mrd-cln-backend.exe --auto`.
+- Themes and translations are the Python ones; tests keep the theme colors equal and check every window text has a catalog entry.
+- Not in the new window yet: the glass effect.
+
 ---
 
 ## 2. Folder layout
@@ -47,6 +61,8 @@ Text menus (English) for everything the window does except themes and language: 
 ```
 mrd-cln/
 ├── main.py                     Entry point (--gui / --cli / --auto / --dry-run)
+├── app/                        Tauri window (src/ TypeScript, src-tauri/ Rust)
+├── bridge_main.py              Entry point of the Tauri window's Python backend
 ├── builder.py                  Runs the tests, then builds the EXE with Nuitka
 ├── mrdcln/
 │   ├── safety.py               ★ System file protection layer (all deletions go through here)
@@ -70,6 +86,7 @@ mrd-cln/
 │   ├── system.py               Single process launch point (no shell, empty stdin)
 │   ├── paths.py                App/data folders
 │   ├── cli.py                  Command-line interface
+│   ├── bridge.py               JSON backend of the Tauri window
 │   ├── fonts.py                Loads the bundled font
 │   ├── gui.py                  customtkinter GUI (sidebar + pages)
 │   ├── widgets.py              CanvasList: a smooth-scrolling list drawn on a single canvas
@@ -256,6 +273,8 @@ A single difference fails the test. Note: the `System32\config\SYSTEM` and `SOFT
 | `test_ui_lazy.py` | Lazy page building: on demand, idle completion, theme and language changes with pages still pending |
 | `test_ui_fonts.py` | Bundled font per language, font and icon files, builder embeds them |
 | `test_cli.py` | Command-line menus with scripted input: confirmations, dry run, administrator checks, only the chosen items are applied |
+| `test_bridge.py` | The window's backend: refused methods and values, administrator and dry-run checks, theme and translation parity |
+| `test_app_packaging.py` | Installer build steps and the backend's `--auto` |
 | `test_gui.py` | All tabs/themes, list interaction with real click events, radio group exclusivity, app search, scrolling to a category, the auto switch staying off on conflict, plain upper-case list headers |
 | `test_guard.py` | The test safety net itself |
 | `test_zz_final_system_integrity.py` | **Final test:** the system didn't change |

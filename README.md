@@ -2,7 +2,7 @@
 
 A small cleanup and speed-up tool I wrote for Windows 10/11. It clears out temp files, looks at your system and suggests what could be improved, and it ships with [Win11Debloat](https://github.com/Raphire/Win11Debloat) built in. The thing I cared about most was never touching system files, which is why the test side is a bit crowded.
 
-Current version: **0.9.9** (rc)
+Current version: **1.0.0** (rc)
 
 ## What it does
 
@@ -21,6 +21,20 @@ Current version: **0.9.9** (rc)
 - The Difference tab shows what was added to your PC compared with a clean Windows 11.
 - Comes with 7 themes (including GitHub Dark and GitHub Light) and remembers the one you pick.
 - Speaks 12 languages (Turkish, English, German, French, Spanish, Portuguese, Italian, Russian, Polish, Japanese, Chinese, Korean). Pick one in Settings and it changes right away.
+
+## The 1.0 window
+
+1.0 has a new window written with Tauri (Rust, with the screens in TypeScript). The work itself is still done by the same Python code, so the safety rules are the same. The Python window is still there (`python main.py`). The glass effect is not in the new window yet.
+
+```bash
+cd app
+npm install
+npx tauri dev              # run it from the sources (needs Rust and the Visual Studio C++ Build Tools)
+cd ..
+python builder.py --app    # tests, then a single installer with the Python backend inside
+```
+
+The installer ends up in `app/src-tauri/target/release/bundle/nsis/`.
 
 ## Setup
 

@@ -331,4 +331,11 @@ STRINGS = {
     "⟳ running…": "⟳ 正在运行…",
     "⟳ starting…{known}": "⟳ 正在开始…{known}",
     'The interface language changes right away.': '界面语言会立即切换。',
+    'Yes': '是',
+    'No': '否',
+    'Continue?': '是否继续？',
+    'Close anyway?': '仍要关闭吗？',
+    'Search…': '搜索…',
+    'Recommended': '推荐',
+    'Performance': '性能',
 }

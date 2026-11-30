@@ -1,0 +1,21 @@
+[package]
+name = "mrd-cleaner"
+version = "1.0.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Windows cleanup, speed-up and Win11Debloat integration"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_Foundation"] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

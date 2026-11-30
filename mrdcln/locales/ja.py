@@ -331,4 +331,11 @@ STRINGS = {
     "⟳ running…": "⟳ 実行中…",
     "⟳ starting…{known}": "⟳ 開始中…{known}",
     'The interface language changes right away.': '表示言語はすぐに切り替わります。',
+    'Yes': 'はい',
+    'No': 'いいえ',
+    'Continue?': '続行しますか？',
+    'Close anyway?': 'それでも閉じますか？',
+    'Search…': '検索…',
+    'Recommended': '推奨',
+    'Performance': 'パフォーマンス',
 }

@@ -48,3 +48,9 @@ cleaner_pro_config.json
 Windows/mrd-cln/
 # --- graphify ---
 graphify-out/
+# --- Tauri app ---
+app/node_modules/
+app/dist/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/src-tauri/backend/

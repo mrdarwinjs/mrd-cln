@@ -1,4 +1,4 @@
 """mrd-cln: Windows cleanup, speed-up and Win11Debloat integration."""
 
-VERSION = "0.9.9"
+VERSION = "1.0.0"
 APP_NAME = "mrd cleaner"

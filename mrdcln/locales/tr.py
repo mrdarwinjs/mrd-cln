@@ -330,4 +330,11 @@ STRINGS = {
     '⟳ running…': '⟳ çalışıyor…',
     '⟳ starting…{known}': '⟳ başlıyor…{known}',
     'The interface language changes right away.': 'Arayüz dili hemen değişir.',
+    'Yes': 'Evet',
+    'No': 'Hayır',
+    'Continue?': 'Devam edilsin mi?',
+    'Close anyway?': 'Yine de kapatılsın mı?',
+    'Search…': 'Ara…',
+    'Recommended': 'Önerilen',
+    'Performance': 'Performans',
 }

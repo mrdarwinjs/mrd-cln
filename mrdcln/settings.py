@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any, Optional
 
@@ -28,6 +29,8 @@ DEFAULTS: dict[str, Any] = {
     "last_update_check": None,        # Dashboard: {"time", "count"} of the last successful update check
 }
 
+
+_SAVE_LOCK = threading.Lock()     # the Tauri backend saves from several threads; they share the temp file
 
 LEGACY_THEMES = {"Karanlık": "Dark", "Aydınlık": "Light", "Mor": "Purple", "Okyanus": "Ocean"}
 
@@ -62,8 +65,9 @@ class Settings:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, self.path)
+        with _SAVE_LOCK:
+            tmp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.path)
 
     def __getitem__(self, key: str) -> Any:
         return self.session[key] if key in self.session else self.data[key]
