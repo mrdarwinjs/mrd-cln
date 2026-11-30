@@ -1,43 +1,41 @@
 @echo off
+rem Starts the mrd cleaner window (Tauri/Rust). Nothing is compiled unless you say yes.
+rem Arguments are passed on, e.g.  run_mrd_cln.bat --dry-run
 setlocal
-title mrd-cln Loader
-color 0B
-echo ======================================================
-echo           mrd-cln SYSTEM OPTIMIZER LOADER
-echo ======================================================
-echo.
+title mrd cleaner
+set "ROOT=%~dp0.."
 
-where git >nul 2>nul || (echo [ERROR] Git not found. & pause & exit /b 1)
+rem 1) built in this folder, 2) installed with the setup file
+set "APP=%ROOT%\app\src-tauri\target\release\mrd-cleaner.exe"
+if exist "%APP%" if exist "%ROOT%\app\src-tauri\target\release\backend\mrd-cln-backend.exe" goto RUN
+set "APP=%ProgramFiles%\mrd cleaner\mrd-cleaner.exe"
+if exist "%APP%" goto RUN
 
-cd /d "%~dp0"
-rem If the bat is already inside the project folder (..\main.py), don't clone again: run the local copy
-if exist "%~dp0..\main.py" if exist "%~dp0..\mrdcln" (
-    echo [+] Running from inside the project folder, using the local copy.
-    cd /d "%~dp0.."
-    goto START
-)
-if exist "mrd-cln\main.py" goto UPDATE
-if exist "mrd-cln" (
-    echo [!] Folder looks broken, downloading again...
-    rd /s /q "mrd-cln"
-)
-echo [+] Downloading from GitHub...
-git clone https://github.com/mrdarwinjs/mrd-cln.git || (echo [ERROR] Could not download the repo. & pause & exit /b 1)
-goto RUN
-
-:UPDATE
-echo [+] Checking for updates...
-git -C "mrd-cln" pull --ff-only
+echo No ready-built mrd cleaner was found.
+if not exist "%ROOT%\app\package.json" goto HELP
+echo It can be started from the sources instead. This compiles it, needs Rust,
+echo Node.js, Python and the Visual Studio C++ Build Tools, and the first time takes minutes.
+set "ANSWER=n"
+set /p "ANSWER=Start from the sources? [y/N] "
+if /i not "%ANSWER%"=="y" goto HELP
+cd /d "%ROOT%\app"
+if not exist node_modules call npm install || goto FAILED
+if "%~1"=="" (call npx tauri dev) else (call npx tauri dev -- -- %*)
+if errorlevel 1 goto FAILED
+exit /b 0
 
 :RUN
-cd /d "%~dp0mrd-cln"
+start "" "%APP%" %*
+exit /b 0
 
-:START
-set "PY=python"
-python --version >nul 2>nul || set "PY=py"
-%PY% --version >nul 2>nul || (echo [ERROR] Python not found. Was 'Add to PATH' checked? & pause & exit /b 1)
-%PY% -m pip install -q -r requirements.txt
-%PY% main.py
+:HELP
 echo.
-echo Done.
+echo Build the installer with:   python builder.py --app
+echo Or use the old Python window: old_python_gui_starter.bat
 pause
+exit /b 1
+
+:FAILED
+echo [ERROR] Could not start. See the messages above.
+pause
+exit /b 1

@@ -49,7 +49,7 @@ python main.py --cli        # command line, same features as the window
 python main.py --dry-run    # dry run, nothing gets changed
 ```
 
-If you don't want to deal with any of that, just run `Windows\run_mrd_cln.bat`. In the EXE build, `main.exe --cli` opens its own console.
+On Windows, `Windows\run_mrd_cln.bat` opens the new 1.0 window if it is already built or installed (it asks before compiling anything). `Windows\old_python_gui_starter.bat` starts the Python window. In the EXE build, `main.exe --cli` opens its own console.
 
 ## Branches
 
