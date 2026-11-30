@@ -2,7 +2,7 @@
 
 A small cleanup and speed-up tool I wrote for Windows 10/11. It clears out temp files, looks at your system and suggests what could be improved, and it ships with [Win11Debloat](https://github.com/Raphire/Win11Debloat) built in. The thing I cared about most was never touching system files, which is why the test side is a bit crowded.
 
-Current version: **1.0.0** (rc)
+Current version: **1.0.0-rc1** (rc)
 
 ## What it does
 
@@ -55,6 +55,8 @@ On Windows, `Windows\run_mrd_cln.bat` opens the new 1.0 window if it is already 
 
 - `stable`: the tested version that works. Download this one if you just want to use it.
 - `rc`: the next version I'm working on. New stuff lands here first, so things may be broken now and then.
+
+Versions look like `1.0.0-rc1`: release candidates live on `rc` and are tagged `v1.0.0-rc1`, `v1.0.0-rc2`, ... Once a candidate has been tested, the same code goes to `stable` as `1.0.0` (tag `v1.0.0`).
 
 ## Tests
 

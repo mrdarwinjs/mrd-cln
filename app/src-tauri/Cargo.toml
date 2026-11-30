@@ -1,6 +1,6 @@
 [package]
 name = "mrd-cleaner"
-version = "1.0.0"
+version = "1.0.0-rc1"
 edition = "2021"
 license = "GPL-3.0-only"
 description = "Windows cleanup, speed-up and Win11Debloat integration"
