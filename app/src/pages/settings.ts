@@ -1,7 +1,7 @@
 // Theme and Settings.
 import { relaunchAsAdmin } from "../api";
 import { t } from "../i18n";
-import { applyTheme, THEMES } from "../themes";
+import { fadeTheme, THEMES } from "../themes";
 import { ask, get, h, header, list, logPanel, needAdmin, row, run, section, setSetting, state, tell, type Page } from "../ui";
 
 export function theme(): Page {
@@ -12,7 +12,7 @@ export function theme(): Page {
         type: "button",
         class: `card themecard${state.settings.theme === name ? " on" : ""}`,
         onclick: async () => {
-          applyTheme(name);
+          fadeTheme(name);
           await setSetting("theme", name);
           render();
         },

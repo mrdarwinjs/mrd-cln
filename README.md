@@ -2,7 +2,7 @@
 
 A small cleanup and speed-up tool I wrote for Windows 10/11. It clears out temp files, looks at your system and suggests what could be improved, and it ships with [Win11Debloat](https://github.com/Raphire/Win11Debloat) built in. The thing I cared about most was never touching system files, which is why the test side is a bit crowded.
 
-Current version: **1.0.0-rc1** (rc)
+Current version: **1.0.0-rc2** (rc)
 
 ## What it does
 
@@ -64,7 +64,7 @@ Versions look like `1.0.0-rc1`: release candidates live on `rc` and are tagged `
 python -m pytest -v
 ```
 
-The tests don't touch the real system: starting processes, deleting files and writing to the registry are all blocked while they run. The last test takes a snapshot of the system before and after the run and compares the two. It checks SHA-256 hashes of critical Windows files, about 230 registry values, the power plan, and a canary file dropped into the real `%TEMP%`. If anything changed, the test fails. More details in [doc.md](doc.md).
+The tests don't touch the real system: starting processes, deleting files and writing to the registry are all blocked while they run. The last test takes a snapshot of the system before and after the run and compares the two. It checks SHA-256 hashes of critical Windows files, about 230 registry values, the power plan, and a canary file dropped into the real `%TEMP%`. If anything changed, the test fails. More details in [docs/doc.md](docs/doc.md).
 
 ## Building the EXE
 

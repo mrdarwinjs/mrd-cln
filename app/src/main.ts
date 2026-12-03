@@ -30,7 +30,7 @@ function build(active: string): void {
   let current = "";
 
   function paintStatus() {
-    status.textContent = state.busy ? `● ${t("Working…")}` : `● ${t("Ready")}`;
+    status.replaceChildren(h("span", { class: "dot" }, "●"), ` ${state.busy ? t("Working…") : t("Ready")}`);
     status.classList.toggle("busy", state.busy);
     badge.replaceChildren(state.admin ? t("✔ Administrator") : t("Standard user ·"));
     if (!state.admin) {
@@ -56,7 +56,11 @@ function build(active: string): void {
       pages.set(name, page);
       content.append(page.element);
     }
-    for (const [other, p] of pages) p.element.hidden = other !== name;
+    for (const [other, p] of pages) {
+      p.element.hidden = other !== name;
+      // Animate real tab switches only, not the first page of a build (start, language change).
+      p.element.classList.toggle("enter", other === name && current !== "");
+    }
     for (const [other, b] of nav) b.classList.toggle("on", other === name);
     current = name;
     page.shown?.();

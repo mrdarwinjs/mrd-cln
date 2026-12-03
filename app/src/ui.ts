@@ -43,13 +43,32 @@ export function header(glyph: string, title: string, subtitle: string): HTMLElem
     h("div", {}, h("h1", {}, title), h("p", { class: "sub" }, subtitle)));
 }
 
+/** A progress/gauge bar. Unlike <progress> and <meter>, its fill can transition. */
+export function meterBar(kind = "") {
+  const fill = h("i");
+  const element = h("div", { class: `bar ${kind}`, role: kind === "gauge" ? "meter" : "progressbar", "aria-valuemin": 0, "aria-valuemax": 100 });
+  element.append(fill);
+  return {
+    element,
+    /** fraction is 0..1; null means unknown (indeterminate). */
+    set(fraction: number | null) {
+      const percent = fraction === null ? null : Math.min(Math.max(fraction, 0), 1) * 100;
+      element.classList.toggle("indeterminate", percent === null);
+      fill.style.width = `${percent ?? 0}%`;
+      if (percent === null) element.removeAttribute("aria-valuenow");
+      else element.setAttribute("aria-valuenow", String(Math.round(percent)));
+    },
+  };
+}
+
 export function summary() {
   const big = h("div", { class: "big" });
   const title = h("h2");
   const sub = h("p", { class: "sub" });
   const buttons = h("div", { class: "buttons" });
-  const bar = h("progress", { hidden: true });
-  const element = h("div", { class: "card summary" }, big, h("div", { class: "grow" }, title, sub), buttons, bar);
+  const bar = meterBar();
+  bar.element.hidden = true;
+  const element = h("div", { class: "card summary" }, big, h("div", { class: "grow" }, title, sub), buttons, bar.element);
   return {
     element, buttons,
     set(value: string, head: string, text = "", tone = "") {
@@ -59,9 +78,8 @@ export function summary() {
       sub.textContent = text;
     },
     progress(on: boolean, fraction?: number | null) {
-      bar.hidden = !on;
-      if (fraction === undefined || fraction === null) bar.removeAttribute("value");
-      else bar.value = fraction;
+      bar.element.hidden = !on;
+      bar.set(on ? fraction ?? null : 0);
     },
   };
 }

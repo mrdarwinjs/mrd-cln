@@ -19,3 +19,10 @@ export function applyTheme(name: string): void {
   }
   style.colorScheme = theme.mode;
 }
+
+/** applyTheme with a color cross-fade, for a theme picked by the user. */
+export function fadeTheme(name: string): void {
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return applyTheme(name);
+  // A skipped transition (second quick click, hidden window) still applies the theme.
+  document.startViewTransition(() => applyTheme(name)).ready.catch(() => {});
+}

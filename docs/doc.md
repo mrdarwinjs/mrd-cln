@@ -1,9 +1,9 @@
 # mrd cleaner — Technical Documentation
 
-> Version 1.0.0-rc1 · Python 3.12+ · Windows 10/11 · GPL-3.0
+> Version 1.0.0-rc2 · Python 3.12+ · Windows 10/11 · GPL-3.0
 > Win11Debloat integration: [Raphire/Win11Debloat](https://github.com/Raphire/Win11Debloat) (MIT)
 
-This document explains **how the project works**, **how it protects system files** and **how it is tested**. For a user-facing introduction see [README.md](README.md).
+This document explains **how the project works**, **how it protects system files** and **how it is tested**. For a user-facing introduction see [README.md](../README.md).
 
 ---
 
@@ -94,10 +94,17 @@ mrd-cln/
 ├── vendor/
 │   ├── Win11Debloat/           BYTE-IDENTICAL copy of upstream (491 files)
 │   └── Win11Debloat.manifest.json   SHA-256 of every file + upstream commit
-├── tools/vendor_manifest.py    Writes/verifies the manifest
-├── tools/make_icon.py          Draws appicon/favicon.ico
+├── tools/
+│   ├── vendor_manifest.py      Writes/verifies the manifest
+│   ├── make_icon.py            Draws appicon/favicon.ico
+│   ├── extract_strings.py      Collects every translatable text into locales/_template.json
+│   └── check_backend.py        Smoke test of the compiled bridge backend
+├── Windows/
+│   ├── run_mrd_cln.bat         Opens the Tauri window (built, installed or from the sources)
+│   └── old_python_gui_starter.bat   Opens the customtkinter window from this folder
+├── appicon/favicon.ico         App icon (Python window and EXE)
 ├── fonts/                      Bundled interface font (Figtree, OFL)
-├── tools/extract_strings.py    Collects every translatable text into locales/_template.json
+├── docs/                       This document, TODO.md and loose notes
 ├── tests/                      pytest safety and functional tests
 └── .gitattributes              Turns off line-ending conversion for vendor/**
 ```
@@ -312,6 +319,6 @@ Nuitka `--onefile` produces `derlenmis_program\main.exe`. `vendor/`, `appicon/` 
 
 ## 10. License
 
-- mrd cleaner: **GPL-3.0** ([LICENSE](LICENSE))
-- Figtree font: **SIL OFL 1.1**, © The Figtree Project Authors ([fonts/OFL.txt](fonts/OFL.txt))
-- Win11Debloat: **MIT**, © Raphire ([vendor/Win11Debloat/LICENSE](vendor/Win11Debloat/LICENSE)). MIT is compatible with GPL-3.0; the copyright and license notices are preserved.
+- mrd cleaner: **GPL-3.0** ([LICENSE](../LICENSE))
+- Figtree font: **SIL OFL 1.1**, © The Figtree Project Authors ([fonts/OFL.txt](../fonts/OFL.txt))
+- Win11Debloat: **MIT**, © Raphire ([vendor/Win11Debloat/LICENSE](../vendor/Win11Debloat/LICENSE)). MIT is compatible with GPL-3.0; the copyright and license notices are preserved.
